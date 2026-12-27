@@ -47,6 +47,33 @@
         </button>
       </nav>
 
+      <div class="progress-card">
+        <div class="card-heading">今日练习 <small data-i18n="yourProgress">Your Progress</small></div>
+        <div class="progress-grid">
+          <div class="stat-box">
+            <div class="stat-num" id="statUnderstood">0</div>
+            <div class="stat-label">懂了 <span data-i18n="statRead">Read</span></div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="statSaved">0</div>
+            <div class="stat-label">生词 <span data-i18n="statSaved">Saved</span></div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-num" id="statInteractions">0</div>
+            <div class="stat-label">互动 <span data-i18n="statPosts">Posts</span></div>
+          </div>
+        </div>
+        <button type="button" class="hsk1-coverage-box" id="hsk1CoverageBtn" title="Browse HSK 1 Vocabulary">
+          <div class="hsk1-cov-head">
+            <span data-i18n="hsk1WordsSeen">HSK 1 Words Mastered</span>
+            <strong id="hsk1CoverageCount">0 / 151</strong>
+          </div>
+          <div class="hsk1-cov-track">
+            <div class="hsk1-cov-fill" id="hsk1CoverageFill" style="width: 0%"></div>
+          </div>
+        </button>
+      </div>
+
       <div class="study-controls-card">
         <div class="card-heading">学习助手 <small data-i18n="studyControls">Study Controls</small></div>
 
@@ -100,24 +127,6 @@
           <span class="tone-4">4声 à</span>
         </div>
       </div>
-
-      <div class="progress-card">
-        <div class="card-heading">今日练习 <small data-i18n="yourProgress">Your Progress</small></div>
-        <div class="progress-grid">
-          <div class="stat-box">
-            <div class="stat-num" id="statUnderstood">0</div>
-            <div class="stat-label">懂了 <span data-i18n="statRead">Read</span></div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-num" id="statSaved">0</div>
-            <div class="stat-label">生词 <span data-i18n="statSaved">Saved</span></div>
-          </div>
-          <div class="stat-box">
-            <div class="stat-num" id="statInteractions">0</div>
-            <div class="stat-label">互动 <span data-i18n="statPosts">Posts</span></div>
-          </div>
-        </div>
-      </div>
     </aside>
 
     <!-- ==================== CENTER COLUMN ==================== -->
@@ -133,6 +142,17 @@
         </div>
       </div>
 
+      <!-- Mobile Compact HSK 1 Progress Strip -->
+      <button type="button" class="mobile-progress-strip" id="mobileHsk1CoverageBtn">
+        <div class="mps-top">
+          <span data-i18n="hsk1WordsSeen">HSK 1 Words Mastered</span>
+          <strong id="mobileHsk1CoverageCount">0 / 151</strong>
+        </div>
+        <div class="hsk1-cov-track">
+          <div class="hsk1-cov-fill" id="mobileHsk1CoverageFill" style="width: 0%"></div>
+        </div>
+      </button>
+
       <!-- ===== FEED VIEW ===== -->
       <section id="view-feed" class="view active">
         <header class="sticky-header">
@@ -143,6 +163,12 @@
           </div>
 
           <div id="feedFiltersWrap" class="feed-filters-wrap">
+            <!-- Mobile / Tablet Search Box (visible when right sidebar is hidden) -->
+            <div class="mobile-search-box">
+              <span class="search-icon">🔍</span>
+              <input type="search" id="mobileSearch" data-i18n-placeholder="searchPlaceholder" placeholder="Search posts / Pinyin / English..." />
+            </div>
+
             <!-- HSK Level Filter Bar -->
             <div class="level-bar" id="levelFilterBar" role="tablist">
               <button class="level-pill active" data-level="all">全部 <span data-i18n="levelAll">All</span> <span class="pill-count" id="countAll"></span></button>
@@ -161,6 +187,12 @@
               <button class="cat-tab" data-cat="rant" data-i18n="catRant">😂 Rants</button>
               <button class="cat-tab" data-cat="bookmarked" data-i18n="catSaved">🔖 Saved</button>
             </div>
+
+            <!-- Feed Queue Tools: Hide Got It + Daily Shuffle -->
+            <div class="feed-tools-bar">
+              <button type="button" class="tool-chip" id="toggleHideUnderstood" data-i18n="hideUnderstood">🙈 Hide Got It</button>
+              <button type="button" class="tool-chip" id="shuffleFeedBtn" data-i18n="shuffleFeed">🎲 Shuffle Feed</button>
+            </div>
           </div>
 
           <div id="activeFilterBanner" class="active-filter-banner" hidden>
@@ -169,10 +201,20 @@
           </div>
         </header>
 
+        <!-- Mobile Collapsed Composer Trigger -->
+        <button type="button" class="mobile-composer-trigger" id="mobileComposerTrigger">
+          <span>✍️</span>
+          <span data-i18n="composerMobilePrompt">Write a post in Chinese…</span>
+        </button>
+
         <!-- Post Composer -->
-        <div class="composer-card">
+        <div class="composer-card" id="composerCard">
           <div class="avatar" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)">🐼</div>
           <div class="composer-body">
+            <div class="mobile-composer-head">
+              <span data-i18n="composerMobilePrompt">Write a post in Chinese…</span>
+              <button type="button" class="pop-close" id="closeMobileComposerBtn" aria-label="Close">✕</button>
+            </div>
             <textarea id="composerInput" rows="2" data-i18n-placeholder="composerPlaceholder" placeholder="Write a post in Chinese — friends will reply!"></textarea>
             <div class="composer-chips" id="composerChips"></div>
             <div class="composer-footer">
@@ -222,6 +264,12 @@
             <button class="cat-tab active" data-qmode="vocab" data-i18n="quizTabVocab">📝 Vocab Match</button>
             <button class="cat-tab" data-qmode="listen" data-i18n="quizTabListen">🔊 Listening</button>
             <button class="cat-tab" data-qmode="fill" data-i18n="quizTabFill">✏️ Fill Blank</button>
+          </div>
+          <div class="level-bar quiz-level-bar" id="quizLevelTabs">
+            <button class="level-pill active" data-qlevel="all" data-i18n="quizLvlAll">All Levels</button>
+            <button class="level-pill hsk1" data-qlevel="hsk1">HSK 1</button>
+            <button class="level-pill hsk2" data-qlevel="hsk2">HSK 2</button>
+            <button class="level-pill mixed" data-qlevel="saved" data-i18n="quizLvlSaved">⭐ Saved Words</button>
           </div>
         </header>
         <div id="quizContainer" class="quiz-container"></div>
@@ -307,6 +355,7 @@
 
   <script src="data.js"></script>
   <script src="i18n.js"></script>
+  <script src="content/hsk1_pack.js"></script>
   <script src="app.js"></script>
 </body>
 </html>
