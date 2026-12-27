@@ -4,12 +4,17 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>小叽 Xiǎojī — HSK 1-2 中文社交练习</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐦</text></svg>" />
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
   <div class="app-shell">
     <!-- ==================== LEFT SIDEBAR ==================== -->
     <aside class="sidebar-left">
+      <div class="mobile-drawer-head">
+        <span>⚙️ 学习助手 <small data-i18n="studyControls">Study Controls</small></span>
+        <button type="button" class="pop-close" id="closeMobileControlsBtn" aria-label="Close">✕</button>
+      </div>
       <div class="brand" id="brandHome" title="回到首页">
         <div class="brand-logo">🐦</div>
         <div class="brand-text">
@@ -121,9 +126,10 @@
       <div class="mobile-header">
         <div class="brand-mini">🐦 小叽 <small>HSK 1-2</small></div>
         <div class="mobile-actions">
+          <button class="icon-pill icon-pill-text" id="mobileRubyBtn" title="Toggle Pinyin">拼 <span data-i18n="showPinyin">Show Pinyin</span></button>
           <button class="icon-pill" id="mobileLangBtn" title="Switch Language">EN</button>
-          <button class="icon-pill" id="mobileRubyBtn" title="Toggle Pinyin">拼</button>
           <button class="icon-pill" id="mobileThemeBtn" title="Toggle Theme">🌓</button>
+          <button class="icon-pill" id="mobileControlsBtn" aria-label="Study Controls" title="Study Controls">⚙️</button>
         </div>
       </div>
 
@@ -132,26 +138,29 @@
         <header class="sticky-header">
           <div class="header-top">
             <h1>首页 <span class="sub-en" data-i18n="feedTitle">Social Feed</span></h1>
+            <button type="button" id="mobileFiltersToggle" class="mobile-filters-toggle" aria-expanded="true">🎛️ Hide Filters</button>
             <div class="tip-pill" data-i18n="clickWordTip">💡 Click any word to look it up!</div>
           </div>
 
-          <!-- HSK Level Filter Bar -->
-          <div class="level-bar" id="levelFilterBar" role="tablist">
-            <button class="level-pill active" data-level="all">全部 <span data-i18n="levelAll">All</span> <span class="pill-count" id="countAll"></span></button>
-            <button class="level-pill hsk1" data-level="hsk1"><span data-i18n="levelHsk1">HSK 1 Only</span> <span class="pill-count" id="countHsk1"></span></button>
-            <button class="level-pill hsk2" data-level="hsk2"><span data-i18n="levelHsk2">HSK 2 Only</span> <span class="pill-count" id="countHsk2"></span></button>
-            <button class="level-pill mixed" data-level="mixed"><span data-i18n="levelMixed">Mixed &amp; Net Culture</span> <span class="pill-count" id="countMixed"></span></button>
-          </div>
+          <div id="feedFiltersWrap" class="feed-filters-wrap">
+            <!-- HSK Level Filter Bar -->
+            <div class="level-bar" id="levelFilterBar" role="tablist">
+              <button class="level-pill active" data-level="all">全部 <span data-i18n="levelAll">All</span> <span class="pill-count" id="countAll"></span></button>
+              <button class="level-pill hsk1" data-level="hsk1"><span data-i18n="levelHsk1">HSK 1 Only</span> <span class="pill-count" id="countHsk1"></span></button>
+              <button class="level-pill hsk2" data-level="hsk2"><span data-i18n="levelHsk2">HSK 2 Only</span> <span class="pill-count" id="countHsk2"></span></button>
+              <button class="level-pill mixed" data-level="mixed"><span data-i18n="levelMixed">Mixed &amp; Net Culture</span> <span class="pill-count" id="countMixed"></span></button>
+            </div>
 
-          <!-- Topic Sub-tabs -->
-          <div class="category-bar" id="categoryFilterBar">
-            <button class="cat-tab active" data-cat="all" data-i18n="catAll">✨ All</button>
-            <button class="cat-tab" data-cat="daily" data-i18n="catDaily">☀️ Daily</button>
-            <button class="cat-tab" data-cat="food" data-i18n="catFood">🍜 Food</button>
-            <button class="cat-tab" data-cat="slang" data-i18n="catSlang">🔥 Slang</button>
-            <button class="cat-tab" data-cat="poll" data-i18n="catPoll">📊 Polls</button>
-            <button class="cat-tab" data-cat="rant" data-i18n="catRant">😂 Rants</button>
-            <button class="cat-tab" data-cat="bookmarked" data-i18n="catSaved">🔖 Saved</button>
+            <!-- Topic Sub-tabs -->
+            <div class="category-bar" id="categoryFilterBar">
+              <button class="cat-tab active" data-cat="all" data-i18n="catAll">✨ All</button>
+              <button class="cat-tab" data-cat="daily" data-i18n="catDaily">☀️ Daily</button>
+              <button class="cat-tab" data-cat="food" data-i18n="catFood">🍜 Food</button>
+              <button class="cat-tab" data-cat="slang" data-i18n="catSlang">🔥 Slang</button>
+              <button class="cat-tab" data-cat="poll" data-i18n="catPoll">📊 Polls</button>
+              <button class="cat-tab" data-cat="rant" data-i18n="catRant">😂 Rants</button>
+              <button class="cat-tab" data-cat="bookmarked" data-i18n="catSaved">🔖 Saved</button>
+            </div>
           </div>
 
           <div id="activeFilterBanner" class="active-filter-banner" hidden>
@@ -289,6 +298,9 @@
       <button class="pop-btn" id="popSave" data-i18n="popSave">☆ Save</button>
     </div>
   </div>
+
+  <!-- Mobile Controls Drawer Backdrop -->
+  <div id="mobileDrawerBackdrop" class="mobile-drawer-backdrop"></div>
 
   <!-- Toast notification -->
   <div id="toast" class="toast" hidden></div>

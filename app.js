@@ -42,6 +42,7 @@
     slowAudio: true,
     selectedVoiceURI: "auto",
     darkMode: false,
+    mobileFiltersCollapsed: false,
     savedWords: ["打卡", "真香", "天气", "咖啡"],
     likedPosts: [],
     bookmarkedPosts: [],
@@ -179,8 +180,21 @@
     const mobileLangBtn = document.getElementById("mobileLangBtn");
     if (mobileLangBtn) mobileLangBtn.textContent = state.uiLang.toUpperCase();
 
+    updateMobileFiltersUI();
+
     // Update composer chips tooltips
     renderComposerChips();
+  }
+
+  function updateMobileFiltersUI() {
+    const feedSection = document.getElementById("view-feed");
+    const toggleBtn = document.getElementById("mobileFiltersToggle");
+    if (!feedSection || !toggleBtn) return;
+    const collapsed = !!state.mobileFiltersCollapsed;
+    feedSection.classList.toggle("filters-collapsed", collapsed);
+    toggleBtn.classList.toggle("collapsed", collapsed);
+    toggleBtn.setAttribute("aria-expanded", String(!collapsed));
+    toggleBtn.textContent = collapsed ? t("showFilters") : t("hideFilters");
   }
 
   // -------------------- UTILITIES --------------------
@@ -269,6 +283,15 @@
   }
 
   // -------------------- SPEECH (TTS) --------------------
+  function isGoogleMainlandVoice(v) {
+    const name = (v.name || "").toLowerCase();
+    const lang = (v.lang || "").toLowerCase().replace("_", "-");
+    return (
+      name.includes("google") &&
+      (lang === "zh-cn" || name.includes("普通话") || name.includes("中国大陆"))
+    );
+  }
+
   function scoreChineseVoice(v) {
     const name = (v.name || "").toLowerCase();
     const lang = (v.lang || "").toLowerCase().replace("_", "-");
@@ -277,6 +300,7 @@
     else if (lang === "zh-hans" || lang.startsWith("zh-cn")) score += 35;
     else if (lang === "zh-tw") score += 20;
     else if (lang === "zh-hk") score += 5;
+    if (isGoogleMainlandVoice(v)) score += 50;
     if (/natural|neural/.test(name)) score += 30;
     if (/premium/.test(name)) score += 25;
     if (/enhanced/.test(name)) score += 20;
@@ -313,7 +337,7 @@
 
     const options = [`<option value="auto">${escapeHtml(autoLabel)}</option>`];
     zhVoices.forEach((v) => {
-      const tag = /natural|neural/i.test(v.name)
+      const tag = isGoogleMainlandVoice(v) || /natural|neural/i.test(v.name)
         ? " ★"
         : /premium|enhanced/i.test(v.name)
           ? " +"
@@ -328,12 +352,22 @@
     select.value = hasSaved ? state.selectedVoiceURI : "auto";
   }
 
+  let currentUtterance = null;
+
   function speakChinese(text, btnEl) {
     if (!("speechSynthesis" in window)) {
       showToast(t("toastNoTTS"));
       return;
     }
-    window.speechSynthesis.cancel();
+    const synth = window.speechSynthesis;
+    if (synth.paused) {
+      synth.resume();
+    }
+    // On iOS Safari, calling cancel() unconditionally right before speak()
+    // can silently drop the new utterance; only cancel if already active.
+    if (synth.speaking || synth.pending) {
+      synth.cancel();
+    }
     const clean = text
       .replace(/#[^\s]+/g, "")
       .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
@@ -341,10 +375,11 @@
     if (!clean) return;
 
     const utter = new SpeechSynthesisUtterance(clean);
+    currentUtterance = utter; // Prevent WebKit GC mid-speech
     const zhVoice = pickBestChineseVoice();
     if (zhVoice) {
       utter.voice = zhVoice;
-      utter.lang = zhVoice.lang || "zh-CN";
+      utter.lang = (zhVoice.lang || "zh-CN").replace("_", "-");
     } else {
       utter.lang = "zh-CN";
     }
@@ -352,10 +387,11 @@
 
     if (btnEl) {
       btnEl.classList.add("speaking");
-      utter.onend = () => btnEl.classList.remove("speaking");
-      utter.onerror = () => btnEl.classList.remove("speaking");
+      const cleanup = () => btnEl.classList.remove("speaking");
+      utter.onend = cleanup;
+      utter.onerror = cleanup;
     }
-    window.speechSynthesis.speak(utter);
+    synth.speak(utter);
   }
 
   // -------------------- TOAST --------------------
@@ -1175,6 +1211,8 @@
     document.getElementById("toggleSlowAudio").checked = state.slowAudio;
     document.getElementById("toggleTheme").checked = state.darkMode;
     document.getElementById("toneLegend").hidden = !state.toneColors;
+    const mobileRubyBtn = document.getElementById("mobileRubyBtn");
+    if (mobileRubyBtn) mobileRubyBtn.classList.toggle("active", state.showRuby);
   }
 
   function switchView(viewName) {
@@ -1261,6 +1299,18 @@
       state.darkMode = !state.darkMode;
       saveState();
       applyPreferences();
+    });
+    document.getElementById("mobileControlsBtn").addEventListener("click", () => {
+      document.body.classList.add("mobile-controls-open");
+    });
+    const closeMobileControls = () => document.body.classList.remove("mobile-controls-open");
+    document.getElementById("closeMobileControlsBtn").addEventListener("click", closeMobileControls);
+    document.getElementById("mobileDrawerBackdrop").addEventListener("click", closeMobileControls);
+
+    document.getElementById("mobileFiltersToggle").addEventListener("click", () => {
+      state.mobileFiltersCollapsed = !state.mobileFiltersCollapsed;
+      saveState();
+      updateMobileFiltersUI();
     });
 
     // Level & Category Filters
