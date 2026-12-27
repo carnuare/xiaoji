@@ -286,17 +286,19 @@
   }
 
   function buildAllBuiltinPosts() {
-    const extra = typeof HSK1_EXPANSION_POSTS !== "undefined" ? HSK1_EXPANSION_POSTS.map(hydratePost) : [];
+    const extra1 = typeof HSK1_EXPANSION_POSTS !== "undefined" ? HSK1_EXPANSION_POSTS.map(hydratePost) : [];
+    const extra3 = typeof HSK3_EXPANSION_POSTS !== "undefined" ? HSK3_EXPANSION_POSTS.map(hydratePost) : [];
     const base = POSTS.map(hydratePost);
+    const allExtra = [...extra1, ...extra3];
 
-    const easyStarters = extra.filter((p) => p.starterEasy);
-    const otherHsk1 = [...base.filter((p) => p.level === "hsk1"), ...extra.filter((p) => !p.starterEasy)].sort(
+    const easyStarters = allExtra.filter((p) => p.starterEasy);
+    const otherHsk1 = [...base.filter((p) => p.level === "hsk1"), ...allExtra.filter((p) => p.level === "hsk1" && !p.starterEasy)].sort(
       (a, b) => postComplexity(a) - postComplexity(b)
     );
-    const hsk2 = base.filter((p) => p.level === "hsk2").sort(
+    const hsk2 = [...base.filter((p) => p.level === "hsk2"), ...allExtra.filter((p) => p.level === "hsk2")].sort(
       (a, b) => postComplexity(a) - postComplexity(b)
     );
-    const mixed = base.filter((p) => p.level === "mixed").sort(
+    const mixed = [...base.filter((p) => p.level === "mixed"), ...allExtra.filter((p) => p.level === "mixed")].sort(
       (a, b) => postComplexity(a) - postComplexity(b)
     );
 
@@ -1381,7 +1383,7 @@
 
   // -------------------- STATS & PREFERENCES --------------------
   function computeHsk1Coverage() {
-    if (typeof OFFICIAL_HSK1_WORDS === "undefined") return { seen: 0, total: 151 };
+    if (typeof OFFICIAL_HSK1_WORDS === "undefined") return { seen: 0, total: 300 };
     const seenSet = new Set();
     const all = getAllPosts();
     for (const p of all) {
