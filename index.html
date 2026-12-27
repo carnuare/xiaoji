@@ -10,71 +10,80 @@
   <div class="app-shell">
     <!-- ==================== LEFT SIDEBAR ==================== -->
     <aside class="sidebar-left">
-      <div class="brand" id="brandHome" title="回到首页 Home">
+      <div class="brand" id="brandHome" title="回到首页">
         <div class="brand-logo">🐦</div>
         <div class="brand-text">
           <div class="brand-title">小叽 <span class="brand-pinyin">Xiǎojī</span></div>
-          <div class="brand-sub">HSK 1-2 社交练习</div>
+          <div class="brand-sub" data-i18n="brandSub">HSK 1-2 Social Practice</div>
         </div>
       </div>
 
       <nav class="main-nav" aria-label="Primary">
         <button class="nav-item active" data-view="feed">
           <span class="nav-icon">🏠</span>
-          <span class="nav-label">首页 <small>Feed</small></span>
+          <span class="nav-label">首页 <small data-i18n="navFeed">Feed</small></span>
         </button>
         <button class="nav-item" data-view="wordbook">
           <span class="nav-icon">📖</span>
-          <span class="nav-label">生词本 <small>Wordbook</small></span>
+          <span class="nav-label">生词本 <small data-i18n="navWordbook">Wordbook</small></span>
           <span class="nav-badge" id="savedWordCount">0</span>
         </button>
         <button class="nav-item" data-view="quiz">
           <span class="nav-icon">🎯</span>
-          <span class="nav-label">小测验 <small>Quiz</small></span>
+          <span class="nav-label">小测验 <small data-i18n="navQuiz">Quiz</small></span>
         </button>
         <button class="nav-item" data-view="slang">
           <span class="nav-icon">🔥</span>
-          <span class="nav-label">网络热词 <small>Net Slang</small></span>
+          <span class="nav-label">网络热词 <small data-i18n="navSlang">Net Slang</small></span>
         </button>
         <button class="nav-item" data-view="grammar">
           <span class="nav-icon">🧩</span>
-          <span class="nav-label">常用句型 <small>Grammar</small></span>
+          <span class="nav-label">常用句型 <small data-i18n="navGrammar">Grammar</small></span>
         </button>
       </nav>
 
       <div class="study-controls-card">
-        <div class="card-heading">学习助手 <small>Study Controls</small></div>
+        <div class="card-heading">学习助手 <small data-i18n="studyControls">Study Controls</small></div>
 
-        <label class="toggle-row" title="Show Pinyin ruby annotations directly above characters">
-          <span>全局拼音 <small>Show Pinyin</small></span>
+        <!-- Interface Language Selector (EN / ES only) -->
+        <div class="lang-picker-row">
+          <span class="lang-picker-label">语言 <small data-i18n="uiLanguage">Language</small></span>
+          <div class="lang-segmented" id="langSelector" role="group" aria-label="Language">
+            <button type="button" class="lang-btn" data-lang="en">EN</button>
+            <button type="button" class="lang-btn" data-lang="es">ES</button>
+          </div>
+        </div>
+
+        <label class="toggle-row">
+          <span>全局拼音 <small data-i18n="showPinyin">Show Pinyin</small></span>
           <input type="checkbox" id="toggleRuby" />
           <span class="switch"></span>
         </label>
 
-        <label class="toggle-row" title="Color-code words by Mandarin tone (1=red, 2=green, 3=blue, 4=purple)">
-          <span>声调配色 <small>Tone Colors</small></span>
+        <label class="toggle-row">
+          <span>声调配色 <small data-i18n="toneColors">Tone Colors</small></span>
           <input type="checkbox" id="toggleTones" />
           <span class="switch"></span>
         </label>
 
-        <label class="toggle-row" title="Slow down Mandarin speech audio to 0.7x for beginners">
-          <span>慢速朗读 <small>Slow Audio 0.7x</small></span>
+        <label class="toggle-row">
+          <span>慢速朗读 <small data-i18n="slowAudio">Slow Audio 0.7x</small></span>
           <input type="checkbox" id="toggleSlowAudio" checked />
           <span class="switch"></span>
         </label>
 
         <div class="voice-picker-row">
           <div class="voice-picker-label">
-            <span>朗读声音 <small>Voice</small></span>
-            <button type="button" id="previewVoiceBtn" class="mini-btn" title="Preview selected Mandarin voice">▶ 试听</button>
+            <span>朗读声音 <small data-i18n="voiceLabel">Voice</small></span>
+            <button type="button" id="previewVoiceBtn" class="mini-btn" data-i18n="previewVoice">▶ Test</button>
           </div>
           <select id="voiceSelect" class="voice-select" aria-label="Mandarin voice">
-            <option value="auto">Auto (最佳推荐 Best)</option>
+            <option value="auto">Auto</option>
           </select>
         </div>
 
-        <label class="toggle-row" title="Toggle Dark / Light Theme">
-          <span>深色模式 <small>Dark Mode</small></span>
+        <label class="toggle-row">
+          <span>深色模式 <small data-i18n="darkMode">Dark Mode</small></span>
           <input type="checkbox" id="toggleTheme" />
           <span class="switch"></span>
         </label>
@@ -88,19 +97,19 @@
       </div>
 
       <div class="progress-card">
-        <div class="card-heading">今日练习 <small>Your Progress</small></div>
+        <div class="card-heading">今日练习 <small data-i18n="yourProgress">Your Progress</small></div>
         <div class="progress-grid">
           <div class="stat-box">
             <div class="stat-num" id="statUnderstood">0</div>
-            <div class="stat-label">懂了 Read</div>
+            <div class="stat-label">懂了 <span data-i18n="statRead">Read</span></div>
           </div>
           <div class="stat-box">
             <div class="stat-num" id="statSaved">0</div>
-            <div class="stat-label">生词 Saved</div>
+            <div class="stat-label">生词 <span data-i18n="statSaved">Saved</span></div>
           </div>
           <div class="stat-box">
             <div class="stat-num" id="statInteractions">0</div>
-            <div class="stat-label">互动 Posts</div>
+            <div class="stat-label">互动 <span data-i18n="statPosts">Posts</span></div>
           </div>
         </div>
       </div>
@@ -112,6 +121,7 @@
       <div class="mobile-header">
         <div class="brand-mini">🐦 小叽 <small>HSK 1-2</small></div>
         <div class="mobile-actions">
+          <button class="icon-pill" id="mobileLangBtn" title="Switch Language">EN</button>
           <button class="icon-pill" id="mobileRubyBtn" title="Toggle Pinyin">拼</button>
           <button class="icon-pill" id="mobileThemeBtn" title="Toggle Theme">🌓</button>
         </div>
@@ -121,32 +131,32 @@
       <section id="view-feed" class="view active">
         <header class="sticky-header">
           <div class="header-top">
-            <h1>首页 <span class="sub-en">Social Feed</span></h1>
-            <div class="tip-pill">💡 点击任意汉字查词 · Click any word!</div>
+            <h1>首页 <span class="sub-en" data-i18n="feedTitle">Social Feed</span></h1>
+            <div class="tip-pill" data-i18n="clickWordTip">💡 Click any word to look it up!</div>
           </div>
 
           <!-- HSK Level Filter Bar -->
           <div class="level-bar" id="levelFilterBar" role="tablist">
-            <button class="level-pill active" data-level="all">全部 All <span class="pill-count" id="countAll"></span></button>
-            <button class="level-pill hsk1" data-level="hsk1">HSK 1 专属 <span class="pill-count" id="countHsk1"></span></button>
-            <button class="level-pill hsk2" data-level="hsk2">HSK 2 专属 <span class="pill-count" id="countHsk2"></span></button>
-            <button class="level-pill mixed" data-level="mixed">混合 &amp; 网络文化 <span class="pill-count" id="countMixed"></span></button>
+            <button class="level-pill active" data-level="all">全部 <span data-i18n="levelAll">All</span> <span class="pill-count" id="countAll"></span></button>
+            <button class="level-pill hsk1" data-level="hsk1"><span data-i18n="levelHsk1">HSK 1 Only</span> <span class="pill-count" id="countHsk1"></span></button>
+            <button class="level-pill hsk2" data-level="hsk2"><span data-i18n="levelHsk2">HSK 2 Only</span> <span class="pill-count" id="countHsk2"></span></button>
+            <button class="level-pill mixed" data-level="mixed"><span data-i18n="levelMixed">Mixed &amp; Net Culture</span> <span class="pill-count" id="countMixed"></span></button>
           </div>
 
           <!-- Topic Sub-tabs -->
           <div class="category-bar" id="categoryFilterBar">
-            <button class="cat-tab active" data-cat="all">✨ 推荐 All</button>
-            <button class="cat-tab" data-cat="daily">☀️ 日常 Daily</button>
-            <button class="cat-tab" data-cat="food">🍜 美食 Food</button>
-            <button class="cat-tab" data-cat="slang">🔥 网络热词 Slang</button>
-            <button class="cat-tab" data-cat="poll">📊 投票 Polls</button>
-            <button class="cat-tab" data-cat="rant">😂 吐槽 Rants</button>
-            <button class="cat-tab" data-cat="bookmarked">🔖 收藏 Saved</button>
+            <button class="cat-tab active" data-cat="all" data-i18n="catAll">✨ All</button>
+            <button class="cat-tab" data-cat="daily" data-i18n="catDaily">☀️ Daily</button>
+            <button class="cat-tab" data-cat="food" data-i18n="catFood">🍜 Food</button>
+            <button class="cat-tab" data-cat="slang" data-i18n="catSlang">🔥 Slang</button>
+            <button class="cat-tab" data-cat="poll" data-i18n="catPoll">📊 Polls</button>
+            <button class="cat-tab" data-cat="rant" data-i18n="catRant">😂 Rants</button>
+            <button class="cat-tab" data-cat="bookmarked" data-i18n="catSaved">🔖 Saved</button>
           </div>
 
           <div id="activeFilterBanner" class="active-filter-banner" hidden>
             <span id="activeFilterText"></span>
-            <button id="clearFilterBtn" class="clear-btn">✕ 清除 Clear</button>
+            <button id="clearFilterBtn" class="clear-btn" data-i18n="clearFilter">✕ Clear</button>
           </div>
         </header>
 
@@ -154,18 +164,18 @@
         <div class="composer-card">
           <div class="avatar" style="background: linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)">🐼</div>
           <div class="composer-body">
-            <textarea id="composerInput" rows="2" placeholder="用中文发一条动态吧！(Write a post in Chinese — friends will reply!)"></textarea>
+            <textarea id="composerInput" rows="2" data-i18n-placeholder="composerPlaceholder" placeholder="Write a post in Chinese — friends will reply!"></textarea>
             <div class="composer-chips" id="composerChips"></div>
             <div class="composer-footer">
               <div class="composer-level-select">
-                <label for="composerLevel">标签:</label>
+                <label for="composerLevel" data-i18n="composerTag">Tag:</label>
                 <select id="composerLevel">
                   <option value="hsk1">HSK 1</option>
                   <option value="hsk2">HSK 2</option>
                   <option value="mixed" selected>HSK 1+2</option>
                 </select>
               </div>
-              <button class="btn-primary" id="publishPostBtn">发布 Post</button>
+              <button class="btn-primary" id="publishPostBtn">发布 <span data-i18n="publishBtn">Post</span></button>
             </div>
           </div>
         </div>
@@ -178,16 +188,16 @@
       <section id="view-wordbook" class="view">
         <header class="sticky-header">
           <div class="header-top">
-            <h1>生词本 <span class="sub-en">Vocabulary &amp; Saved Words</span></h1>
+            <h1>生词本 <span class="sub-en" data-i18n="wordbookTitle">Vocabulary &amp; Saved Words</span></h1>
           </div>
           <div class="wordbook-controls">
             <div class="tab-group" id="wordbookTabs">
-              <button class="cat-tab active" data-wbtab="saved">⭐ 已收藏 Saved</button>
-              <button class="cat-tab" data-wbtab="hsk1">HSK 1 词库</button>
-              <button class="cat-tab" data-wbtab="hsk2">HSK 2 词库</button>
-              <button class="cat-tab" data-wbtab="slang">🔥 网络词 Slang</button>
+              <button class="cat-tab active" data-wbtab="saved" data-i18n="wbTabSaved">⭐ Saved</button>
+              <button class="cat-tab" data-wbtab="hsk1" data-i18n="wbTabHsk1">HSK 1 Vocab</button>
+              <button class="cat-tab" data-wbtab="hsk2" data-i18n="wbTabHsk2">HSK 2 Vocab</button>
+              <button class="cat-tab" data-wbtab="slang" data-i18n="wbTabSlang">🔥 Net Slang</button>
             </div>
-            <input type="search" id="wordbookSearch" class="inline-search" placeholder="搜汉字 / Pinyin / English..." />
+            <input type="search" id="wordbookSearch" class="inline-search" data-i18n-placeholder="wbSearchPlaceholder" placeholder="Search Hanzi / Pinyin / English..." />
           </div>
         </header>
         <div id="wordbookList" class="wordbook-grid"></div>
@@ -197,12 +207,12 @@
       <section id="view-quiz" class="view">
         <header class="sticky-header">
           <div class="header-top">
-            <h1>小测验 <span class="sub-en">Interactive Practice</span></h1>
+            <h1>小测验 <span class="sub-en" data-i18n="quizTitle">Interactive Practice</span></h1>
           </div>
           <div class="tab-group" id="quizModeTabs">
-            <button class="cat-tab active" data-qmode="vocab">📝 词汇配对 Vocab</button>
-            <button class="cat-tab" data-qmode="listen">🔊 听力练习 Listening</button>
-            <button class="cat-tab" data-qmode="fill">✏️ 句子填空 Fill Blank</button>
+            <button class="cat-tab active" data-qmode="vocab" data-i18n="quizTabVocab">📝 Vocab Match</button>
+            <button class="cat-tab" data-qmode="listen" data-i18n="quizTabListen">🔊 Listening</button>
+            <button class="cat-tab" data-qmode="fill" data-i18n="quizTabFill">✏️ Fill Blank</button>
           </div>
         </header>
         <div id="quizContainer" class="quiz-container"></div>
@@ -212,9 +222,9 @@
       <section id="view-slang" class="view">
         <header class="sticky-header">
           <div class="header-top">
-            <h1>网络热词 <span class="sub-en">Chinese Internet Culture</span></h1>
+            <h1>网络热词 <span class="sub-en" data-i18n="slangTitle">Chinese Internet Culture</span></h1>
           </div>
-          <p class="header-desc">Everyday slang and habits you'll see constantly on Weibo, WeChat, and Xiaohongshu — paired with HSK 1–2 examples!</p>
+          <p class="header-desc" data-i18n="slangDesc">Everyday slang and habits you'll see constantly on Weibo, WeChat, and Xiaohongshu — paired with HSK 1–2 examples!</p>
         </header>
         <div id="slangFullList" class="cards-stack"></div>
       </section>
@@ -223,9 +233,9 @@
       <section id="view-grammar" class="view">
         <header class="sticky-header">
           <div class="header-top">
-            <h1>常用句型 <span class="sub-en">HSK 1 &amp; 2 Grammar Cheat Sheet</span></h1>
+            <h1>常用句型 <span class="sub-en" data-i18n="grammarTitle">HSK 1 &amp; 2 Grammar Cheat Sheet</span></h1>
           </div>
-          <p class="header-desc">High-frequency sentence patterns spotted across the feed. Click 🔊 to hear each example!</p>
+          <p class="header-desc" data-i18n="grammarDesc">High-frequency sentence patterns spotted across the feed. Click 🔊 to hear each example!</p>
         </header>
         <div id="grammarFullList" class="cards-stack"></div>
       </section>
@@ -235,22 +245,22 @@
     <aside class="sidebar-right">
       <div class="search-box">
         <span class="search-icon">🔍</span>
-        <input type="search" id="globalSearch" placeholder="搜索帖子 / Pinyin / English..." />
+        <input type="search" id="globalSearch" data-i18n-placeholder="searchPlaceholder" placeholder="Search posts / Pinyin / English..." />
       </div>
 
       <div class="side-card">
-        <div class="card-heading">热门话题 <small>Trending</small></div>
+        <div class="card-heading">热门话题 <small data-i18n="trendingTitle">Trending</small></div>
         <div id="trendingList" class="trending-list"></div>
       </div>
 
       <div class="side-card">
-        <div class="card-heading">今日网络热词 <small>Net Slang Spotlight</small></div>
+        <div class="card-heading">今日网络热词 <small data-i18n="slangSpotlightTitle">Net Slang Spotlight</small></div>
         <div id="slangSpotlight"></div>
-        <button class="link-btn" id="openAllSlangBtn">查看全部网络热词 →</button>
+        <button class="link-btn" id="openAllSlangBtn" data-i18n="viewAllSlang">View all net slang →</button>
       </div>
 
       <div class="side-card">
-        <div class="card-heading">活跃网友 <small>Who to Follow</small></div>
+        <div class="card-heading">活跃网友 <small data-i18n="whoToFollowTitle">Who to Follow</small></div>
         <div id="personasList" class="personas-list"></div>
       </div>
     </aside>
@@ -258,11 +268,11 @@
 
   <!-- Mobile Bottom Navigation -->
   <nav class="mobile-bottom-nav" aria-label="Mobile navigation">
-    <button class="mnav-item active" data-view="feed">🏠<span>首页</span></button>
-    <button class="mnav-item" data-view="wordbook">📖<span>生词本</span></button>
-    <button class="mnav-item" data-view="quiz">🎯<span>测验</span></button>
-    <button class="mnav-item" data-view="slang">🔥<span>热词</span></button>
-    <button class="mnav-item" data-view="grammar">🧩<span>句型</span></button>
+    <button class="mnav-item active" data-view="feed">🏠<span data-i18n="mnavFeed">Feed</span></button>
+    <button class="mnav-item" data-view="wordbook">📖<span data-i18n="mnavWordbook">Vocab</span></button>
+    <button class="mnav-item" data-view="quiz">🎯<span data-i18n="mnavQuiz">Quiz</span></button>
+    <button class="mnav-item" data-view="slang">🔥<span data-i18n="mnavSlang">Slang</span></button>
+    <button class="mnav-item" data-view="grammar">🧩<span data-i18n="mnavGrammar">Grammar</span></button>
   </nav>
 
   <!-- Interactive Word Popover -->
@@ -275,8 +285,8 @@
     <div class="pop-pinyin" id="popPinyin"></div>
     <div class="pop-en" id="popEn"></div>
     <div class="pop-actions">
-      <button class="pop-btn" id="popSpeak">🔊 听发音</button>
-      <button class="pop-btn" id="popSave">⭐ 收藏</button>
+      <button class="pop-btn" id="popSpeak" data-i18n="popSpeak">🔊 Pronounce</button>
+      <button class="pop-btn" id="popSave" data-i18n="popSave">☆ Save</button>
     </div>
   </div>
 
@@ -284,6 +294,7 @@
   <div id="toast" class="toast" hidden></div>
 
   <script src="data.js"></script>
+  <script src="i18n.js"></script>
   <script src="app.js"></script>
 </body>
 </html>

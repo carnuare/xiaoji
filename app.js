@@ -1,5 +1,5 @@
 // ============================================================
-// 小叽 (Xiǎojī) — Main Application Engine
+// 小叽 (Xiǎojī) — Main Application Engine (EN / ES Localized)
 // Zero dependencies, works directly via file:// or any web server
 // ============================================================
 
@@ -8,8 +8,26 @@
 
   const STORAGE_KEY = "xiaoji_hsk_state_v1";
 
+  // -------------------- LANGUAGE DETECTION (EN / ES ONLY) --------------------
+  function detectBrowserLang() {
+    const langs = Array.isArray(navigator.languages) && navigator.languages.length
+      ? navigator.languages
+      : [navigator.language || "en"];
+    for (const lang of langs) {
+      const lower = String(lang || "").toLowerCase();
+      if (lower.startsWith("es")) return "es";
+      if (lower.startsWith("en")) return "en";
+    }
+    return "en";
+  }
+
+  function normalizeLang(lang) {
+    return lang === "es" ? "es" : "en";
+  }
+
   // -------------------- STATE --------------------
   const defaultState = {
+    uiLang: detectBrowserLang(), // "en" or "es"
     view: "feed",
     levelFilter: "all",
     catFilter: "all",
@@ -44,7 +62,10 @@
     try {
       const raw = localStorage.getItem(STORAGE_KEY);
       if (!raw) return { ...defaultState };
-      return { ...defaultState, ...JSON.parse(raw) };
+      const parsed = JSON.parse(raw);
+      const merged = { ...defaultState, ...parsed };
+      merged.uiLang = parsed.uiLang ? normalizeLang(parsed.uiLang) : detectBrowserLang();
+      return merged;
     } catch {
       return { ...defaultState };
     }
@@ -56,6 +77,110 @@
     } catch {
       // Ignore storage quota errors
     }
+  }
+
+  // -------------------- I18N HELPERS --------------------
+  function t(key, ...args) {
+    const dict = UI_STRINGS[state.uiLang] || UI_STRINGS.en;
+    const val = dict[key] !== undefined ? dict[key] : UI_STRINGS.en[key];
+    return typeof val === "function" ? val(...args) : val;
+  }
+
+  function getLexiconMeaning(word) {
+    if (state.uiLang === "es" && LEXICON_ES[word]) return LEXICON_ES[word];
+    return LEXICON[word] ? LEXICON[word][1] : "";
+  }
+
+  function getPersonaBio(persona) {
+    if (state.uiLang === "es" && PERSONAS_ES[persona.id]) return PERSONAS_ES[persona.id];
+    return persona.bioEn || persona.bio;
+  }
+
+  function getPostLocalized(post) {
+    if (post.author === "user") {
+      const gloss = buildAutoGloss(post.tokens);
+      return {
+        meaning: gloss.meaning,
+        note: t("customPostNote"),
+      };
+    }
+    const es = POSTS_ES[post.id];
+    if (state.uiLang === "es" && es) {
+      return { meaning: es.es, note: es.note || "" };
+    }
+    return { meaning: post.english, note: post.note || "" };
+  }
+
+  function getReplyLocalized(postId, reply) {
+    if (reply.author === "user") {
+      const gloss = buildAutoGloss(reply.tokens);
+      return {
+        meaning: gloss.meaning,
+        note: t("customReplyNote"),
+      };
+    }
+    if (reply.es && state.uiLang === "es") {
+      return { meaning: reply.es, note: reply.noteEs || reply.note || "" };
+    }
+    const postEs = POSTS_ES[postId];
+    if (state.uiLang === "es" && postEs && postEs.replies && postEs.replies[reply.id]) {
+      return {
+        meaning: postEs.replies[reply.id].es,
+        note: postEs.replies[reply.id].note || "",
+      };
+    }
+    return { meaning: reply.english, note: reply.note || "" };
+  }
+
+  function getSlangLocalized(idx) {
+    const base = SLANG_CARDS[idx];
+    if (state.uiLang === "es" && SLANG_ES[idx]) {
+      return { ...base, ...SLANG_ES[idx] };
+    }
+    return base;
+  }
+
+  function getGrammarLocalized(idx) {
+    const base = GRAMMAR_CARDS[idx];
+    if (state.uiLang === "es" && GRAMMAR_ES[idx]) {
+      return { ...base, ...GRAMMAR_ES[idx] };
+    }
+    return base;
+  }
+
+  function getFillQuizLocalized(idx) {
+    const base = FILL_QUIZ[idx];
+    if (state.uiLang === "es" && FILL_QUIZ_ES[idx]) {
+      return { ...base, ...FILL_QUIZ_ES[idx] };
+    }
+    return base;
+  }
+
+  function applyStaticI18n() {
+    document.title = t("pageTitle");
+    document.getElementById("brandHome").title = t("brandHomeTitle");
+
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const key = el.dataset.i18n;
+      const val = t(key);
+      if (val !== undefined) el.textContent = val;
+    });
+
+    document.querySelectorAll("[data-i18n-placeholder]").forEach((el) => {
+      const key = el.dataset.i18nPlaceholder;
+      const val = t(key);
+      if (val !== undefined) el.placeholder = val;
+    });
+
+    // Update language selector UI
+    document.querySelectorAll("#langSelector .lang-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.lang === state.uiLang);
+    });
+    const mobileLangBtn = document.getElementById("mobileLangBtn");
+    if (mobileLangBtn) mobileLangBtn.textContent = state.uiLang.toUpperCase();
+
+    // Update composer chips tooltips
+    renderComposerChips();
   }
 
   // -------------------- UTILITIES --------------------
@@ -76,7 +201,6 @@
 
   function detectTone(pinyinStr) {
     if (!pinyinStr) return 5;
-    // Detect first syllable tone for clean visual hint
     const first = pinyinStr.split(/[\s/]+/)[0] || "";
     if (/[āēīōūǖ]/.test(first)) return 1;
     if (/[áéíóúǘ]/.test(first)) return 2;
@@ -84,9 +208,6 @@
     if (/[àèìòùǜ]/.test(first)) return 4;
     return 5;
   }
-
-  // Longest-match tokenizer for user-authored Chinese sentences
-  const SORTED_LEXICON_KEYS = Object.keys(LEXICON).sort((a, b) => b.length - a.length);
 
   function tokenizeChinese(text) {
     const tokens = [];
@@ -113,26 +234,25 @@
 
   function buildAutoGloss(tokens) {
     const pyParts = [];
-    const enParts = [];
-    for (const t of tokens) {
-      if (LEXICON[t]) {
-        pyParts.push(LEXICON[t][0]);
-        enParts.push(LEXICON[t][1].split("/")[0].trim());
-      } else if (!PUNCT_RE.test(t)) {
-        pyParts.push(t);
-        enParts.push(t);
+    const meaningParts = [];
+    for (const tkn of tokens) {
+      if (LEXICON[tkn]) {
+        pyParts.push(LEXICON[tkn][0]);
+        meaningParts.push(getLexiconMeaning(tkn).split("/")[0].trim());
+      } else if (!PUNCT_RE.test(tkn)) {
+        pyParts.push(tkn);
+        meaningParts.push(tkn);
       }
     }
     return {
-      pinyin: pyParts.join(" ") || "(Your custom Chinese post)",
-      english: enParts.length
-        ? "Word-by-word: " + enParts.join(" · ")
-        : "Your custom Chinese post — click any known word to inspect it!",
+      pinyin: pyParts.join(" ") || t("customPostPlaceholder"),
+      meaning: meaningParts.length
+        ? t("customPostWordByWord") + meaningParts.join(" · ")
+        : t("customPostFallback"),
     };
   }
 
   function getAllPosts() {
-    // Merge userPosts (newest first) with built-in POSTS
     return [...state.userPosts, ...POSTS];
   }
 
@@ -144,7 +264,7 @@
   function levelBadgeHtml(level) {
     if (level === "hsk1" || level === 1) return `<span class="level-tag hsk1">HSK 1</span>`;
     if (level === "hsk2" || level === 2) return `<span class="level-tag hsk2">HSK 2</span>`;
-    if (level === "slang") return `<span class="level-tag slang">网络词 Slang</span>`;
+    if (level === "slang") return `<span class="level-tag slang">网络词 ${escapeHtml(t("badgeSlang"))}</span>`;
     return `<span class="level-tag mixed">HSK 1+2</span>`;
   }
 
@@ -156,7 +276,7 @@
     if (lang === "zh-cn") score += 40;
     else if (lang === "zh-hans" || lang.startsWith("zh-cn")) score += 35;
     else if (lang === "zh-tw") score += 20;
-    else if (lang === "zh-hk") score += 5; // Cantonese lower priority for Mandarin
+    else if (lang === "zh-hk") score += 5;
     if (/natural|neural/.test(name)) score += 30;
     if (/premium/.test(name)) score += 25;
     if (/enhanced/.test(name)) score += 20;
@@ -189,9 +309,7 @@
     const zhVoices = getChineseVoices();
     const best = zhVoices[0];
 
-    const autoLabel = best
-      ? `Auto (最佳: ${best.name})`
-      : "Auto (未检测到中文语音 No zh voice)";
+    const autoLabel = best ? t("voiceAutoBest", best.name) : t("voiceAutoNone");
 
     const options = [`<option value="auto">${escapeHtml(autoLabel)}</option>`];
     zhVoices.forEach((v) => {
@@ -212,11 +330,10 @@
 
   function speakChinese(text, btnEl) {
     if (!("speechSynthesis" in window)) {
-      showToast("Your browser does not support Speech Synthesis.");
+      showToast(t("toastNoTTS"));
       return;
     }
     window.speechSynthesis.cancel();
-    // Strip emojis & hashtags for cleaner Mandarin TTS
     const clean = text
       .replace(/#[^\s]+/g, "")
       .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}]/gu, "")
@@ -286,7 +403,9 @@
     const isTranslated = expandedTranslations.has(post.id);
     const replies = getRepliesForPost(post);
     const repliesVisible = openReplies.has(post.id);
-    const rawText = post.tokens.map((t) => (Array.isArray(t) ? t[0] : t)).join("");
+    const rawText = post.tokens.map((tk) => (Array.isArray(tk) ? tk[0] : tk)).join("");
+    const loc = getPostLocalized(post);
+    const postEs = POSTS_ES[post.id];
 
     // Optional Media Card
     let mediaHtml = "";
@@ -307,10 +426,10 @@
       const quoted = POSTS.find((p) => p.id === post.quotePostId);
       if (quoted) {
         const qAuthor = PERSONAS[quoted.author];
-        const qText = quoted.tokens.map((t) => (Array.isArray(t) ? t[0] : t)).join("");
+        const qText = quoted.tokens.map((tk) => (Array.isArray(tk) ? tk[0] : tk)).join("");
         quoteHtml = `
           <div class="quote-box">
-            <div class="quote-head">🔁 引用 ${qAuthor.avatar} ${escapeHtml(qAuthor.name)} ${qAuthor.handle}</div>
+            <div class="quote-head">${escapeHtml(t("quotePrefix"))} ${qAuthor.avatar} ${escapeHtml(qAuthor.name)} ${qAuthor.handle}</div>
             <div>${escapeHtml(qText)}</div>
           </div>`;
       }
@@ -323,14 +442,23 @@
       const totalVotes =
         post.poll.options.reduce((sum, o) => sum + o.votes, 0) + (votedOpt ? 1 : 0);
 
+      const pollQ =
+        state.uiLang === "es" && postEs && postEs.pollQuestion
+          ? `${post.poll.question.split("(")[0].trim()} (${postEs.pollQuestion})`
+          : post.poll.question;
+
       const optsHtml = post.poll.options
         .map((o) => {
           const count = o.votes + (votedOpt === o.id ? 1 : 0);
           const pct = totalVotes ? Math.round((count / totalVotes) * 100) : 0;
+          const optLabel =
+            state.uiLang === "es" && postEs && postEs.pollOptions && postEs.pollOptions[o.id]
+              ? postEs.pollOptions[o.id]
+              : o.label;
           return `
             <button class="poll-option ${votedOpt === o.id ? "voted" : ""}" data-poll-post="${post.id}" data-poll-opt="${o.id}">
               ${votedOpt ? `<span class="poll-bar" style="width:${pct}%"></span>` : ""}
-              <span class="poll-label">${votedOpt === o.id ? "✓ " : ""}${escapeHtml(o.label)}</span>
+              <span class="poll-label">${votedOpt === o.id ? "✓ " : ""}${escapeHtml(optLabel)}</span>
               ${votedOpt ? `<span class="poll-pct">${pct}%</span>` : ""}
             </button>`;
         })
@@ -338,9 +466,9 @@
 
       pollHtml = `
         <div class="poll-box">
-          <div class="poll-title">📊 ${escapeHtml(post.poll.question)}</div>
+          <div class="poll-title">📊 ${escapeHtml(pollQ)}</div>
           ${optsHtml}
-          <div class="poll-meta">${votedOpt ? `已投票 · 共 ${totalVotes} 票` : "点击选项投票 · Click an option to vote"}</div>
+          <div class="poll-meta">${votedOpt ? escapeHtml(t("pollVotedMeta", totalVotes)) : escapeHtml(t("pollPromptMeta"))}</div>
         </div>`;
     }
 
@@ -349,8 +477,8 @@
       ? `
         <div class="translate-panel">
           <div class="trans-row"><span class="trans-label">Pinyin</span><span class="trans-pinyin">${escapeHtml(post.pinyin)}</span></div>
-          <div class="trans-row"><span class="trans-label">English</span><span class="trans-english">${escapeHtml(post.english)}</span></div>
-          ${post.note ? `<div class="trans-note">💡 <strong>语法/文化小贴士:</strong> ${escapeHtml(post.note)}</div>` : ""}
+          <div class="trans-row"><span class="trans-label">${escapeHtml(t("transLabelMeaning"))}</span><span class="trans-english">${escapeHtml(loc.meaning)}</span></div>
+          ${loc.note ? `<div class="trans-note">💡 <strong>${escapeHtml(t("transNoteHeading"))}</strong> ${escapeHtml(loc.note)}</div>` : ""}
         </div>`
       : "";
 
@@ -368,7 +496,8 @@
         .map((r) => {
           const rAuthor = PERSONAS[r.author] || PERSONAS.user;
           const rTranslated = expandedTranslations.has(r.id);
-          const rRaw = r.tokens.map((t) => (Array.isArray(t) ? t[0] : t)).join("");
+          const rRaw = r.tokens.map((tk) => (Array.isArray(tk) ? tk[0] : tk)).join("");
+          const rLoc = getReplyLocalized(post.id, r);
           return `
             <div class="reply-card">
               <div class="avatar sm" style="background: ${rAuthor.avatarBg}" data-author="${rAuthor.id}">${rAuthor.avatar}</div>
@@ -383,14 +512,14 @@
                   rTranslated
                     ? `<div class="translate-panel">
                          <div class="trans-row"><span class="trans-label">Pinyin</span><span class="trans-pinyin">${escapeHtml(r.pinyin)}</span></div>
-                         <div class="trans-row"><span class="trans-label">English</span><span class="trans-english">${escapeHtml(r.english)}</span></div>
-                         ${r.note ? `<div class="trans-note">💡 ${escapeHtml(r.note)}</div>` : ""}
+                         <div class="trans-row"><span class="trans-label">${escapeHtml(t("transLabelMeaning"))}</span><span class="trans-english">${escapeHtml(rLoc.meaning)}</span></div>
+                         ${rLoc.note ? `<div class="trans-note">💡 ${escapeHtml(rLoc.note)}</div>` : ""}
                        </div>`
                     : ""
                 }
                 <div class="reply-actions">
-                  <button class="mini-btn ${rTranslated ? "active" : ""}" data-toggle-trans="${r.id}">🌐 ${rTranslated ? "隐藏翻译" : "翻译 & 拼音"}</button>
-                  <button class="mini-btn" data-speak="${escapeHtml(rRaw)}">🔊 朗读</button>
+                  <button class="mini-btn ${rTranslated ? "active" : ""}" data-toggle-trans="${r.id}">🌐 ${escapeHtml(rTranslated ? t("translateHide") : t("translateShow"))}</button>
+                  <button class="mini-btn" data-speak="${escapeHtml(rRaw)}">🔊 ${escapeHtml(t("listenBtn"))}</button>
                 </div>
               </div>
             </div>`;
@@ -400,10 +529,13 @@
       const quickReplyHtml = (post.quickReplies || []).length
         ? `<div class="quick-replies">
              ${post.quickReplies
-               .map(
-                 (qr) =>
-                   `<button class="quick-reply-btn" data-quick-reply-post="${post.id}" data-quick-text="${escapeHtml(qr.text)}" title="${escapeHtml(qr.pinyin)} — ${escapeHtml(qr.en)}">💬 ${escapeHtml(qr.text)}</button>`
-               )
+               .map((qr, idx) => {
+                 const qrTip =
+                   state.uiLang === "es" && postEs && postEs.quickReplies && postEs.quickReplies[idx]
+                     ? postEs.quickReplies[idx]
+                     : qr.en;
+                 return `<button class="quick-reply-btn" data-quick-reply-post="${post.id}" data-quick-text="${escapeHtml(qr.text)}" title="${escapeHtml(qr.pinyin)} — ${escapeHtml(qrTip)}">💬 ${escapeHtml(qr.text)}</button>`;
+               })
                .join("")}
            </div>`
         : "";
@@ -413,8 +545,8 @@
           ${replyItems}
           ${quickReplyHtml}
           <form class="reply-composer" data-reply-form="${post.id}">
-            <input type="text" placeholder="用中文评论一下… (Reply in Chinese!)" />
-            <button type="submit" class="btn-primary">回复</button>
+            <input type="text" placeholder="${escapeHtml(t("replyPlaceholder"))}" />
+            <button type="submit" class="btn-primary">${escapeHtml(t("replyBtn"))}</button>
           </form>
         </div>`;
     }
@@ -443,10 +575,10 @@
 
         <div class="post-actions">
           <button class="action-btn translate-btn ${isTranslated ? "active" : ""}" data-toggle-trans="${post.id}">
-            🌐 ${isTranslated ? "隐藏翻译 Hide" : "翻译 & 拼音"}
+            🌐 ${escapeHtml(isTranslated ? t("translateHide") : t("translateShow"))}
           </button>
-          <button class="action-btn" data-speak="${escapeHtml(rawText)}" title="Listen in Mandarin">
-            🔊 朗读
+          <button class="action-btn" data-speak="${escapeHtml(rawText)}" title="${escapeHtml(t("listenBtn"))}">
+            🔊 ${escapeHtml(t("listenBtn"))}
           </button>
           <button class="action-btn" data-toggle-replies="${post.id}">
             💬 ${replies.length}
@@ -454,11 +586,11 @@
           <button class="action-btn ${isLiked ? "liked" : ""}" data-like="${post.id}">
             ${isLiked ? "❤️" : "🤍"} ${post.likes + (isLiked ? 1 : 0)}
           </button>
-          <button class="action-btn ${isBookmarked ? "bookmarked" : ""}" data-bookmark="${post.id}" title="Bookmark post">
+          <button class="action-btn ${isBookmarked ? "bookmarked" : ""}" data-bookmark="${post.id}">
             ${isBookmarked ? "🔖" : "📑"}
           </button>
-          <button class="action-btn understood-btn ${isUnderstood ? "active" : ""}" data-understood="${post.id}" title="Mark post as understood">
-            ${isUnderstood ? "✅ 已懂" : "☑️ 懂了"}
+          <button class="action-btn understood-btn ${isUnderstood ? "active" : ""}" data-understood="${post.id}">
+            ${escapeHtml(isUnderstood ? t("understoodDone") : t("understoodMark"))}
           </button>
         </div>
 
@@ -470,7 +602,6 @@
   function renderFeed() {
     const allPosts = getAllPosts();
 
-    // Update level counts
     document.getElementById("countAll").textContent = allPosts.length;
     document.getElementById("countHsk1").textContent = allPosts.filter((p) => p.level === "hsk1").length;
     document.getElementById("countHsk2").textContent = allPosts.filter((p) => p.level === "hsk2").length;
@@ -487,11 +618,13 @@
       if (state.authorFilter && p.author !== state.authorFilter) return false;
       if (state.searchQuery) {
         const q = stripToneMarks(state.searchQuery.trim());
+        const esText = POSTS_ES[p.id] ? POSTS_ES[p.id].es : "";
         const hay = stripToneMarks(
           [
-            p.tokens.map((t) => (Array.isArray(t) ? t[0] : t)).join(""),
+            p.tokens.map((tk) => (Array.isArray(tk) ? tk[0] : tk)).join(""),
             p.pinyin,
             p.english,
+            esText,
             (p.hashtags || []).join(" "),
             (PERSONAS[p.author] || {}).name || "",
           ].join(" ")
@@ -501,15 +634,14 @@
       return true;
     });
 
-    // Active filter banner
     const banner = document.getElementById("activeFilterBanner");
     const bannerText = document.getElementById("activeFilterText");
     const parts = [];
-    if (state.hashtagFilter) parts.push(`话题: ${state.hashtagFilter}`);
-    if (state.authorFilter) parts.push(`用户: ${(PERSONAS[state.authorFilter] || {}).name}`);
-    if (state.searchQuery) parts.push(`搜索: "${state.searchQuery}"`);
+    if (state.hashtagFilter) parts.push(`${t("filterTopic")}${state.hashtagFilter}`);
+    if (state.authorFilter) parts.push(`${t("filterUser")}${(PERSONAS[state.authorFilter] || {}).name}`);
+    if (state.searchQuery) parts.push(`${t("filterSearch")}"${state.searchQuery}"`);
     if (parts.length) {
-      bannerText.textContent = "筛选中 · " + parts.join(" | ");
+      bannerText.textContent = t("filteringPrefix") + parts.join(" | ");
       banner.hidden = false;
     } else {
       banner.hidden = true;
@@ -520,8 +652,8 @@
       container.innerHTML = `
         <div class="empty-state">
           <div style="font-size:32px;margin-bottom:8px;">🐼</div>
-          <div>没有找到符合条件的帖子 (No matching posts found).</div>
-          <button class="btn-primary" style="margin-top:12px" id="resetFiltersInline">显示全部帖子 Show All</button>
+          <div>${escapeHtml(t("emptyFeed"))}</div>
+          <button class="btn-primary" style="margin-top:12px" id="resetFiltersInline">${escapeHtml(t("showAllPosts"))}</button>
         </div>`;
       const btn = document.getElementById("resetFiltersInline");
       if (btn) btn.addEventListener("click", clearAllFilters);
@@ -551,9 +683,17 @@
     });
   }
 
+  function renderComposerChips() {
+    const el = document.getElementById("composerChips");
+    if (!el) return;
+    el.innerHTML = COMPOSER_CHIPS.map((c, idx) => {
+      const tip = state.uiLang === "es" && COMPOSER_CHIPS_ES[idx] ? COMPOSER_CHIPS_ES[idx] : c.en;
+      return `<button class="phrase-chip" type="button" data-insert="${escapeHtml(c.text)}" title="${escapeHtml(tip)} (${c.level})">+ ${escapeHtml(c.text)}</button>`;
+    }).join("");
+  }
+
   // -------------------- RENDER RIGHT SIDEBAR --------------------
   function renderRightSidebar() {
-    // Trending hashtags
     const tagCounts = {};
     getAllPosts().forEach((p) => {
       (p.hashtags || []).forEach((tag) => {
@@ -569,34 +709,32 @@
         ([tag, count]) => `
         <button class="trending-item" data-hashtag="${escapeHtml(tag)}">
           <span class="trending-tag">${escapeHtml(tag)}</span>
-          <span class="trending-count">${count} 条动态</span>
+          <span class="trending-count">${count} ${escapeHtml(t("postsCountSuffix"))}</span>
         </button>`
       )
       .join("");
 
-    // Spotlight 2 slang items
-    const spotlight = SLANG_CARDS.slice(0, 2);
-    document.getElementById("slangSpotlight").innerHTML = spotlight
-      .map(
-        (s) => `
-        <div class="slang-mini">
-          <div class="slang-mini-top">
-            <span class="slang-term">${escapeHtml(s.term)}</span>
-            <span class="slang-py">${escapeHtml(s.pinyin)}</span>
-          </div>
-          <div class="slang-mean">${escapeHtml(s.meaning)}</div>
-          <div class="slang-ex">${escapeHtml(s.example)}</div>
-        </div>`
-      )
+    document.getElementById("slangSpotlight").innerHTML = [0, 1]
+      .map((idx) => {
+        const s = getSlangLocalized(idx);
+        return `
+          <div class="slang-mini">
+            <div class="slang-mini-top">
+              <span class="slang-term">${escapeHtml(s.term)}</span>
+              <span class="slang-py">${escapeHtml(s.pinyin)}</span>
+            </div>
+            <div class="slang-mean">${escapeHtml(s.meaning)}</div>
+            <div class="slang-ex">${escapeHtml(s.example)}</div>
+          </div>`;
+      })
       .join("");
 
-    // Personas
     const featured = ["xiaomei", "aqiang", "wanglaoshi", "ahua", "xiaoju", "linlin"];
     document.getElementById("personasList").innerHTML = featured
       .map((id) => {
         const p = PERSONAS[id];
         return `
-          <div class="persona-row" data-author="${p.id}" title="${escapeHtml(p.bioEn)}">
+          <div class="persona-row" data-author="${p.id}" title="${escapeHtml(getPersonaBio(p))}">
             <div class="avatar sm" style="background:${p.avatarBg}">${p.avatar}</div>
             <div class="persona-info">
               <div class="persona-name">${escapeHtml(p.name)} <span class="level-tag ${p.level === "HSK 1" ? "hsk1" : p.level === "HSK 2" ? "hsk2" : "mixed"}">${p.level}</span></div>
@@ -625,19 +763,21 @@
     if (q) {
       words = words.filter((w) => {
         const [py, en] = LEXICON[w];
-        return stripToneMarks(w + " " + py + " " + en).includes(q);
+        const es = LEXICON_ES[w] || "";
+        return stripToneMarks(w + " " + py + " " + en + " " + es).includes(q);
       });
     }
 
     const container = document.getElementById("wordbookList");
     if (!words.length) {
-      container.innerHTML = `<div class="empty-state">还没有生词 — 点击任意帖子中的汉字并点「⭐ 收藏」即可加入生词本！</div>`;
+      container.innerHTML = `<div class="empty-state">${escapeHtml(t("wbEmpty"))}</div>`;
       return;
     }
 
     container.innerHTML = words
       .map((w) => {
-        const [py, en, lvl] = LEXICON[w];
+        const [py, _en, lvl] = LEXICON[w];
+        const meaning = getLexiconMeaning(w);
         const isSaved = state.savedWords.includes(w);
         const toneCls = state.toneColors ? ` tone-${detectTone(py)}` : "";
         return `
@@ -647,10 +787,10 @@
               ${levelBadgeHtml(lvl)}
             </div>
             <div class="vocab-py">${escapeHtml(py)}</div>
-            <div class="vocab-en">${escapeHtml(en)}</div>
+            <div class="vocab-en">${escapeHtml(meaning)}</div>
             <div class="vocab-actions">
-              <button class="mini-btn" data-speak="${escapeHtml(w)}">🔊 发音</button>
-              <button class="mini-btn ${isSaved ? "active" : ""}" data-toggle-save-word="${escapeHtml(w)}">${isSaved ? "⭐ 已收藏" : "☆ 收藏"}</button>
+              <button class="mini-btn" data-speak="${escapeHtml(w)}">${escapeHtml(t("popSpeak"))}</button>
+              <button class="mini-btn ${isSaved ? "active" : ""}" data-toggle-save-word="${escapeHtml(w)}">${escapeHtml(isSaved ? t("popSaved") : t("popSave"))}</button>
             </div>
           </div>`;
       })
@@ -659,45 +799,47 @@
 
   // -------------------- SLANG & GRAMMAR VIEWS --------------------
   function renderSlangFull() {
-    document.getElementById("slangFullList").innerHTML = SLANG_CARDS.map(
-      (s) => `
-      <div class="info-card">
-        <div class="info-card-head">
-          <span class="info-title">${escapeHtml(s.term)} <small style="font-size:14px;color:var(--text-muted);font-weight:600">${escapeHtml(s.pinyin)}</small></span>
-          <span class="level-tag slang">网络文化</span>
-        </div>
-        <div style="font-weight:700;margin-bottom:4px;">${escapeHtml(s.meaning)}</div>
-        <div style="font-size:13.5px;color:var(--text-muted);">${escapeHtml(s.tip)}</div>
-        <div class="info-example">
-          <div>
-            <div style="font-size:16px;font-weight:700;">${escapeHtml(s.example)}</div>
-            <div style="font-size:12.5px;color:var(--text-muted);">${escapeHtml(s.exampleEn)}</div>
+    document.getElementById("slangFullList").innerHTML = SLANG_CARDS.map((_, idx) => {
+      const s = getSlangLocalized(idx);
+      return `
+        <div class="info-card">
+          <div class="info-card-head">
+            <span class="info-title">${escapeHtml(s.term)} <small style="font-size:14px;color:var(--text-muted);font-weight:600">${escapeHtml(s.pinyin)}</small></span>
+            <span class="level-tag slang">${escapeHtml(t("badgeSlang"))}</span>
           </div>
-          <button class="mini-btn" data-speak="${escapeHtml(s.example)}">🔊 听例句</button>
-        </div>
-      </div>`
-    ).join("");
+          <div style="font-weight:700;margin-bottom:4px;">${escapeHtml(s.meaning)}</div>
+          <div style="font-size:13.5px;color:var(--text-muted);">${escapeHtml(s.tip)}</div>
+          <div class="info-example">
+            <div>
+              <div style="font-size:16px;font-weight:700;">${escapeHtml(s.example)}</div>
+              <div style="font-size:12.5px;color:var(--text-muted);">${escapeHtml(s.exampleEn)}</div>
+            </div>
+            <button class="mini-btn" data-speak="${escapeHtml(s.example)}">${escapeHtml(t("listenExample"))}</button>
+          </div>
+        </div>`;
+    }).join("");
   }
 
   function renderGrammarFull() {
-    document.getElementById("grammarFullList").innerHTML = GRAMMAR_CARDS.map(
-      (g) => `
-      <div class="info-card">
-        <div class="info-card-head">
-          <span class="info-title" style="font-size:18px;">${escapeHtml(g.pattern)}</span>
-          <span class="level-tag ${g.level === "HSK 1" ? "hsk1" : "hsk2"}">${g.level}</span>
-        </div>
-        <div style="font-size:14px;color:var(--text-muted);">${escapeHtml(g.meaning)}</div>
-        <div class="info-example">
-          <div>
-            <div style="font-size:17px;font-weight:700;">${escapeHtml(g.example)}</div>
-            <div style="font-size:13px;color:var(--primary);font-weight:600;">${escapeHtml(g.pinyin)}</div>
-            <div style="font-size:12.5px;color:var(--text-muted);">${escapeHtml(g.en)}</div>
+    document.getElementById("grammarFullList").innerHTML = GRAMMAR_CARDS.map((_, idx) => {
+      const g = getGrammarLocalized(idx);
+      return `
+        <div class="info-card">
+          <div class="info-card-head">
+            <span class="info-title" style="font-size:18px;">${escapeHtml(g.pattern)}</span>
+            <span class="level-tag ${g.level === "HSK 1" ? "hsk1" : "hsk2"}">${g.level}</span>
           </div>
-          <button class="mini-btn" data-speak="${escapeHtml(g.example)}">🔊 听例句</button>
-        </div>
-      </div>`
-    ).join("");
+          <div style="font-size:14px;color:var(--text-muted);">${escapeHtml(g.meaning)}</div>
+          <div class="info-example">
+            <div>
+              <div style="font-size:17px;font-weight:700;">${escapeHtml(g.example)}</div>
+              <div style="font-size:13px;color:var(--primary);font-weight:600;">${escapeHtml(g.pinyin)}</div>
+              <div style="font-size:12.5px;color:var(--text-muted);">${escapeHtml(g.en)}</div>
+            </div>
+            <button class="mini-btn" data-speak="${escapeHtml(g.example)}">${escapeHtml(t("listenExample"))}</button>
+          </div>
+        </div>`;
+    }).join("");
   }
 
   // -------------------- QUIZ ENGINE --------------------
@@ -720,45 +862,45 @@
       const distractors = shuffle(pool.filter((w) => w !== target)).slice(0, 3);
       const options = shuffle([target, ...distractors]).map((w) => ({
         key: w,
-        label: `${LEXICON[w][1]}`,
-        sub: LEXICON[w][0],
+        label: getLexiconMeaning(w),
       }));
       quizState.current = {
         mode,
         level: LEXICON[target][2],
         prompt: target,
         speakText: target,
-        sub: "Choose the matching English meaning!",
+        sub: t("quizVocabSub"),
         answerKey: target,
-        explain: `${target} (${LEXICON[target][0]}) = ${LEXICON[target][1]}`,
+        explain: `${target} (${LEXICON[target][0]}) = ${getLexiconMeaning(target)}`,
         options,
       };
     } else if (mode === "listen") {
       const target = POSTS[Math.floor(Math.random() * POSTS.length)];
       const distractors = shuffle(POSTS.filter((p) => p.id !== target.id)).slice(0, 3);
-      const rawText = target.tokens.map((t) => (Array.isArray(t) ? t[0] : t)).join("");
+      const rawText = target.tokens.map((tk) => (Array.isArray(tk) ? tk[0] : tk)).join("");
       const options = shuffle([target, ...distractors]).map((p) => ({
         key: p.id,
-        label: p.english,
+        label: getPostLocalized(p).meaning,
       }));
       quizState.current = {
         mode,
         level: target.level,
-        prompt: "🔊 点击听句子 (Click to Listen)",
+        prompt: "",
         speakText: rawText,
-        sub: "Listen to this real feed post in Mandarin and pick its meaning!",
+        sub: t("quizListenSub"),
         answerKey: target.id,
         explain: `${rawText} — ${target.pinyin}`,
         options,
       };
     } else {
-      const item = FILL_QUIZ[Math.floor(Math.random() * FILL_QUIZ.length)];
+      const idx = Math.floor(Math.random() * FILL_QUIZ.length);
+      const item = getFillQuizLocalized(idx);
       quizState.current = {
         mode,
         level: item.level === "HSK 1" ? 1 : item.level === "HSK 2" ? 2 : "mixed",
         prompt: `${item.before} ____ ${item.after}`,
         speakText: `${item.before}${item.answer}${item.after}`,
-        sub: `💡 Hint: ${item.hint}`,
+        sub: `${t("quizHintPrefix")}${item.hint}`,
         answerKey: item.answer,
         explain: `${item.before}${item.answer}${item.after} (${item.pinyin}) — ${item.en}`,
         options: shuffle(item.options).map((o) => ({ key: o, label: o })),
@@ -783,12 +925,12 @@
       <div class="quiz-card">
         <div class="quiz-meta">
           <span>${levelBadgeHtml(q.level)}</span>
-          <span>得分 Score: ${quizState.score} / ${quizState.total}</span>
+          <span>${escapeHtml(t("quizScore"))}: ${quizState.score} / ${quizState.total}</span>
         </div>
         <div class="quiz-prompt">
           ${
             q.mode === "listen"
-              ? `<button class="btn-primary" style="font-size:18px;padding:12px 24px;" id="quizListenBtn">🔊 播放音频 Play Mandarin</button>`
+              ? `<button class="btn-primary" style="font-size:18px;padding:12px 24px;" id="quizListenBtn">${escapeHtml(t("quizListenBtn"))}</button>`
               : escapeHtml(q.prompt)
           }
         </div>
@@ -831,10 +973,10 @@
         document.getElementById("quizFeedbackArea").innerHTML = `
           <div class="quiz-feedback">
             <div>
-              <strong>${isCorrect ? "✅ 答对了！Correct! (666!)" : "❌ 没关系，下次加油！Not quite!"}</strong>
+              <strong>${escapeHtml(isCorrect ? t("quizCorrect") : t("quizWrong"))}</strong>
               <div style="margin-top:4px;font-size:13px;color:var(--text-muted);">${escapeHtml(q.explain)}</div>
             </div>
-            <button class="btn-primary" id="quizNextBtn">下一题 Next →</button>
+            <button class="btn-primary" id="quizNextBtn">${escapeHtml(t("quizNext"))}</button>
           </div>`;
 
         document.getElementById("quizNextBtn").addEventListener("click", nextQuizQuestion);
@@ -847,20 +989,20 @@
     const entry = LEXICON[word];
     if (!entry) return;
     activePopoverWord = word;
-    const [pinyin, en, level] = entry;
+    const [pinyin, _en, level] = entry;
     const pop = document.getElementById("wordPopover");
     const isSaved = state.savedWords.includes(word);
 
     document.getElementById("popHanzi").textContent = word;
     document.getElementById("popPinyin").textContent = pinyin;
-    document.getElementById("popEn").textContent = en;
+    document.getElementById("popEn").textContent = getLexiconMeaning(word);
 
     const lvlEl = document.getElementById("popLevel");
     lvlEl.className = `level-tag ${level === 1 ? "hsk1" : level === 2 ? "hsk2" : level === "slang" ? "slang" : "mixed"}`;
-    lvlEl.textContent = level === 1 ? "HSK 1" : level === 2 ? "HSK 2" : level === "slang" ? "网络词" : "专名";
+    lvlEl.textContent = level === 1 ? "HSK 1" : level === 2 ? "HSK 2" : level === "slang" ? t("badgeSlang") : t("badgeProper");
 
     const saveBtn = document.getElementById("popSave");
-    saveBtn.textContent = isSaved ? "⭐ 已收藏" : "☆ 收藏";
+    saveBtn.textContent = isSaved ? t("popSaved") : t("popSave");
     saveBtn.classList.toggle("saved", isSaved);
 
     pop.hidden = false;
@@ -884,10 +1026,10 @@
     const idx = state.savedWords.indexOf(word);
     if (idx >= 0) {
       state.savedWords.splice(idx, 1);
-      showToast(`已移出生词本: ${word}`);
+      showToast(t("toastRemovedWord", word));
     } else {
       state.savedWords.unshift(word);
-      showToast(`⭐ 已加入生词本: ${word}`);
+      showToast(t("toastSavedWord", word));
     }
     saveState();
     updateStats();
@@ -896,12 +1038,13 @@
 
   // -------------------- AUTO-REPLY BOT --------------------
   function pickAutoReply(userText) {
-    for (const r of AUTO_REPLIES) {
-      if (r.keywords.some((kw) => userText.includes(kw))) {
-        return r;
+    for (let i = 0; i < AUTO_REPLIES.length; i++) {
+      if (AUTO_REPLIES[i].keywords.some((kw) => userText.includes(kw))) {
+        return { ...AUTO_REPLIES[i], ...(AUTO_REPLIES_ES[i] ? { es: AUTO_REPLIES_ES[i].es, noteEs: AUTO_REPLIES_ES[i].note } : {}) };
       }
     }
-    return FALLBACK_REPLIES[Math.floor(Math.random() * FALLBACK_REPLIES.length)];
+    const idx = Math.floor(Math.random() * FALLBACK_REPLIES.length);
+    return { ...FALLBACK_REPLIES[idx], ...(FALLBACK_REPLIES_ES[idx] ? { es: FALLBACK_REPLIES_ES[idx].es, noteEs: FALLBACK_REPLIES_ES[idx].note } : {}) };
   }
 
   function scheduleBotReply(postId, userText) {
@@ -915,7 +1058,9 @@
         tokens: tpl.tokens,
         pinyin: tpl.pinyin,
         english: tpl.english,
+        es: tpl.es,
         note: tpl.note,
+        noteEs: tpl.noteEs,
       };
       if (!state.userReplies[postId]) state.userReplies[postId] = [];
       state.userReplies[postId].push(replyObj);
@@ -923,7 +1068,7 @@
       saveState();
       renderFeed();
       const author = PERSONAS[tpl.author];
-      showToast(`💬 ${author.name} 回复了你！`);
+      showToast(t("toastBotReplied", author.name));
     }, 950);
   }
 
@@ -932,7 +1077,7 @@
     const input = document.getElementById("composerInput");
     const text = input.value.trim();
     if (!text) {
-      showToast("先写一点中文吧！(Type a Chinese sentence or click a phrase chip!)");
+      showToast(t("toastEmptyPost"));
       return;
     }
 
@@ -951,8 +1096,8 @@
       hashtags,
       tokens,
       pinyin: gloss.pinyin,
-      english: gloss.english,
-      note: "这是你用中文发的动态！点击里面的词可以查看词义，朋友们很快会来回复你！",
+      english: gloss.meaning,
+      note: t("customPostNote"),
       likes: 1,
       reposts: 0,
       replies: [],
@@ -966,7 +1111,7 @@
     updateStats();
     renderFeed();
     renderRightSidebar();
-    showToast("🎉 发布成功！朋友们正在来看你的动态…");
+    showToast(t("toastPostPublished"));
     scheduleBotReply(newPost.id, text);
   }
 
@@ -982,8 +1127,8 @@
       time: "刚刚",
       tokens,
       pinyin: gloss.pinyin,
-      english: gloss.english,
-      note: "太棒了！坚持用中文互动是进步最快的方法！",
+      english: gloss.meaning,
+      note: t("customReplyNote"),
     };
     if (!state.userReplies[postId]) state.userReplies[postId] = [];
     state.userReplies[postId].push(replyObj);
@@ -992,8 +1137,26 @@
     saveState();
     updateStats();
     renderFeed();
-    showToast("💬 评论已发送！");
+    showToast(t("toastReplySent"));
     scheduleBotReply(postId, clean);
+  }
+
+  // -------------------- LANGUAGE SWITCHING --------------------
+  function setLanguage(lang, announce) {
+    const next = normalizeLang(lang);
+    state.uiLang = next;
+    saveState();
+    applyStaticI18n();
+    populateVoiceSelect();
+    renderRightSidebar();
+    renderFeed();
+    if (state.view === "wordbook") renderWordbook();
+    if (state.view === "slang") renderSlangFull();
+    if (state.view === "grammar") renderGrammarFull();
+    if (state.view === "quiz") nextQuizQuestion();
+    else quizState.current = null; // regenerate quiz in new language when opened
+    closeWordPopover();
+    if (announce) showToast(t("toastLangSwitched"));
   }
 
   // -------------------- STATS & PREFERENCES --------------------
@@ -1032,7 +1195,7 @@
 
   // -------------------- EVENT BINDINGS --------------------
   function bindEvents() {
-    // Nav switching (desktop + mobile)
+    // Nav switching
     document.querySelectorAll("[data-view]").forEach((btn) => {
       btn.addEventListener("click", () => switchView(btn.dataset.view));
     });
@@ -1041,6 +1204,16 @@
       switchView("feed");
     });
     document.getElementById("openAllSlangBtn").addEventListener("click", () => switchView("slang"));
+
+    // Language selector (EN / ES only)
+    document.getElementById("langSelector").addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-lang]");
+      if (!btn || btn.dataset.lang === state.uiLang) return;
+      setLanguage(btn.dataset.lang, true);
+    });
+    document.getElementById("mobileLangBtn").addEventListener("click", () => {
+      setLanguage(state.uiLang === "es" ? "en" : "es", true);
+    });
 
     // Study toggles
     document.getElementById("toggleRuby").addEventListener("change", (e) => {
@@ -1059,13 +1232,13 @@
     document.getElementById("toggleSlowAudio").addEventListener("change", (e) => {
       state.slowAudio = e.target.checked;
       saveState();
-      showToast(state.slowAudio ? "🔊 慢速朗读 0.7x" : "🔊 正常语速 1.0x");
+      showToast(state.slowAudio ? t("toastSlowOn") : t("toastSlowOff"));
     });
     document.getElementById("voiceSelect").addEventListener("change", (e) => {
       state.selectedVoiceURI = e.target.value;
       saveState();
       const chosen = pickBestChineseVoice();
-      showToast(chosen ? `🎙️ 已切换: ${chosen.name}` : "🎙️ 使用默认中文语音");
+      showToast(chosen ? t("voiceSwitched", chosen.name) : t("voiceDefault"));
     });
     document.getElementById("previewVoiceBtn").addEventListener("click", (e) => {
       speakChinese("你好！今天天气很好，我们一起学习汉语吧！", e.currentTarget);
@@ -1082,7 +1255,7 @@
       saveState();
       applyPreferences();
       renderFeed();
-      showToast(state.showRuby ? "全局拼音: 开" : "全局拼音: 关");
+      showToast(state.showRuby ? t("toastRubyOn") : t("toastRubyOff"));
     });
     document.getElementById("mobileThemeBtn").addEventListener("click", () => {
       state.darkMode = !state.darkMode;
@@ -1117,9 +1290,7 @@
     });
 
     // Composer chips & publish
-    document.getElementById("composerChips").innerHTML = COMPOSER_CHIPS.map(
-      (c) => `<button class="phrase-chip" type="button" data-insert="${escapeHtml(c.text)}" title="${escapeHtml(c.en)} (${c.level})">+ ${escapeHtml(c.text)}</button>`
-    ).join("");
+    renderComposerChips();
     document.getElementById("composerChips").addEventListener("click", (e) => {
       const chip = e.target.closest("[data-insert]");
       if (!chip) return;
@@ -1165,19 +1336,17 @@
       toggleSaveWord(activePopoverWord);
       const isSaved = state.savedWords.includes(activePopoverWord);
       const saveBtn = document.getElementById("popSave");
-      saveBtn.textContent = isSaved ? "⭐ 已收藏" : "☆ 收藏";
+      saveBtn.textContent = isSaved ? t("popSaved") : t("popSave");
       saveBtn.classList.toggle("saved", isSaved);
     });
 
-    // Delegated clicks across the entire app
+    // Delegated clicks across the app
     document.addEventListener("click", (e) => {
-      // Close popover if clicking outside
       const pop = document.getElementById("wordPopover");
       if (!pop.hidden && !e.target.closest("#wordPopover") && !e.target.closest(".zh-word")) {
         closeWordPopover();
       }
 
-      // Click on any Chinese word
       const wordEl = e.target.closest(".zh-word");
       if (wordEl) {
         e.stopPropagation();
@@ -1185,7 +1354,6 @@
         return;
       }
 
-      // Toggle Translate & Pinyin
       const transBtn = e.target.closest("[data-toggle-trans]");
       if (transBtn) {
         const id = transBtn.dataset.toggleTrans;
@@ -1195,14 +1363,12 @@
         return;
       }
 
-      // Speak Mandarin audio
       const speakBtn = e.target.closest("[data-speak]");
       if (speakBtn) {
         speakChinese(speakBtn.dataset.speak, speakBtn);
         return;
       }
 
-      // Toggle Replies
       const repBtn = e.target.closest("[data-toggle-replies]");
       if (repBtn) {
         const id = repBtn.dataset.toggleReplies;
@@ -1212,14 +1378,12 @@
         return;
       }
 
-      // Quick Reply chip
       const qrBtn = e.target.closest("[data-quick-reply-post]");
       if (qrBtn) {
         addUserReply(qrBtn.dataset.quickReplyPost, qrBtn.dataset.quickText);
         return;
       }
 
-      // Like post
       const likeBtn = e.target.closest("[data-like]");
       if (likeBtn) {
         const id = likeBtn.dataset.like;
@@ -1231,24 +1395,22 @@
         return;
       }
 
-      // Bookmark post
       const bmBtn = e.target.closest("[data-bookmark]");
       if (bmBtn) {
         const id = bmBtn.dataset.bookmark;
         const idx = state.bookmarkedPosts.indexOf(id);
         if (idx >= 0) {
           state.bookmarkedPosts.splice(idx, 1);
-          showToast("已取消收藏帖子");
+          showToast(t("toastUnbookmarked"));
         } else {
           state.bookmarkedPosts.push(id);
-          showToast("🔖 已收藏到「收藏 Saved」标签！");
+          showToast(t("toastBookmarked"));
         }
         saveState();
         renderFeed();
         return;
       }
 
-      // Mark Understood
       const undBtn = e.target.closest("[data-understood]");
       if (undBtn) {
         const id = undBtn.dataset.understood;
@@ -1256,7 +1418,7 @@
         if (idx >= 0) state.understoodPosts.splice(idx, 1);
         else {
           state.understoodPosts.push(id);
-          showToast("✅ 太棒了！已标记为懂了！");
+          showToast(t("toastUnderstood"));
         }
         saveState();
         updateStats();
@@ -1264,7 +1426,6 @@
         return;
       }
 
-      // Poll vote
       const pollBtn = e.target.closest("[data-poll-post]");
       if (pollBtn) {
         const postId = pollBtn.dataset.pollPost;
@@ -1274,11 +1435,10 @@
         saveState();
         updateStats();
         renderFeed();
-        showToast("📊 投票成功！");
+        showToast(t("toastPollVoted"));
         return;
       }
 
-      // Hashtag filter
       const tagBtn = e.target.closest("[data-hashtag]");
       if (tagBtn) {
         state.hashtagFilter = tagBtn.dataset.hashtag;
@@ -1289,7 +1449,6 @@
         return;
       }
 
-      // Author filter
       const authorEl = e.target.closest("[data-author]");
       if (authorEl) {
         state.authorFilter = authorEl.dataset.author;
@@ -1300,7 +1459,6 @@
         return;
       }
 
-      // Wordbook save toggle
       const wbSaveBtn = e.target.closest("[data-toggle-save-word]");
       if (wbSaveBtn) {
         toggleSaveWord(wbSaveBtn.dataset.toggleSaveWord);
@@ -1308,7 +1466,6 @@
       }
     });
 
-    // Delegated reply form submission
     document.addEventListener("submit", (e) => {
       const form = e.target.closest("[data-reply-form]");
       if (!form) return;
@@ -1323,13 +1480,13 @@
   // -------------------- INIT --------------------
   function init() {
     applyPreferences();
+    applyStaticI18n();
     updateStats();
     syncFilterPills();
     renderRightSidebar();
     renderFeed();
     bindEvents();
 
-    // Preload browser speech voices & populate dropdown
     if ("speechSynthesis" in window) {
       populateVoiceSelect();
       window.speechSynthesis.addEventListener("voiceschanged", populateVoiceSelect);
