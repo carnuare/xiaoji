@@ -247,8 +247,12 @@
               <button class="cat-tab" data-wbtab="hsk1" data-i18n="wbTabHsk1">HSK 1 Vocab</button>
               <button class="cat-tab" data-wbtab="hsk2" data-i18n="wbTabHsk2">HSK 2 Vocab</button>
               <button class="cat-tab" data-wbtab="slang" data-i18n="wbTabSlang">🔥 Net Slang</button>
+              <button class="cat-tab" data-wbtab="extras" data-i18n="wbTabExtras">✨ Extras</button>
             </div>
-            <input type="search" id="wordbookSearch" class="inline-search" data-i18n-placeholder="wbSearchPlaceholder" placeholder="Search Hanzi / Pinyin / English..." />
+            <div class="wordbook-search-row">
+              <input type="search" id="wordbookSearch" class="inline-search" data-i18n-placeholder="wbSearchPlaceholder" placeholder="Search Hanzi / Pinyin / English..." />
+              <button type="button" id="wordbookSortBtn" class="tool-chip wb-sort-btn">⇅ Sort</button>
+            </div>
           </div>
         </header>
         <div id="wordbookList" class="wordbook-grid"></div>

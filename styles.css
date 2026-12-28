@@ -1027,6 +1027,21 @@ body.show-ruby .reply-text { line-height: 2.25; }
   flex-direction: column;
   gap: 8px;
 }
+.wordbook-search-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.wordbook-search-row .inline-search {
+  flex: 1;
+  min-width: 0;
+}
+.wb-sort-btn {
+  white-space: nowrap;
+  padding: 7px 12px;
+  font-size: 12px;
+  flex-shrink: 0;
+}
 .inline-search {
   width: 100%;
   border: 1px solid var(--border);

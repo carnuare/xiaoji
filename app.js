@@ -36,6 +36,7 @@
     searchQuery: "",
     wbTab: "saved",
     wbSearch: "",
+    wbSort: "default", // "default" | "known" | "unknown"
     quizMode: "vocab",
     quizLevel: "all",
     showRuby: false,
@@ -195,9 +196,23 @@
 
     updateMobileFiltersUI();
     updateFeedToolsUI();
+    updateWordbookSortUI();
 
     // Update composer chips tooltips
     renderComposerChips();
+  }
+
+  function updateWordbookSortUI() {
+    const btn = document.getElementById("wordbookSortBtn");
+    if (!btn) return;
+    const mode = state.wbSort || "default";
+    btn.classList.toggle("active", mode !== "default");
+    btn.textContent =
+      mode === "known"
+        ? t("wbSortKnownFirst")
+        : mode === "unknown"
+          ? t("wbSortUnknownFirst")
+          : t("wbSortDefault");
   }
 
   function updateFeedToolsUI() {
@@ -914,12 +929,23 @@
       words = OFFICIAL_HSK2_WORDS.filter((w) => LEXICON[w]);
     } else if (state.wbTab === "slang") {
       words = Object.keys(VOCAB_SLANG);
+    } else if (state.wbTab === "extras") {
+      words = Object.keys(VOCAB_EXTRAS);
     }
 
     if (q) {
       words = words.filter((w) => {
         const [py, en, es] = LEXICON[w];
         return stripToneMarks(w + " " + py + " " + en + " " + (es || "")).includes(q);
+      });
+    }
+
+    if (state.wbSort === "known" || state.wbSort === "unknown") {
+      const learnedSet = new Set(state.learnedWords || []);
+      words = [...words].sort((a, b) => {
+        const aKnown = learnedSet.has(a) ? 1 : 0;
+        const bKnown = learnedSet.has(b) ? 1 : 0;
+        return state.wbSort === "known" ? bKnown - aKnown : aKnown - bKnown;
       });
     }
 
@@ -1645,6 +1671,14 @@
     });
     document.getElementById("wordbookSearch").addEventListener("input", (e) => {
       state.wbSearch = e.target.value;
+      renderWordbook();
+    });
+    document.getElementById("wordbookSortBtn").addEventListener("click", () => {
+      const order = ["default", "known", "unknown"];
+      const next = order[(order.indexOf(state.wbSort || "default") + 1) % order.length];
+      state.wbSort = next;
+      saveState();
+      updateWordbookSortUI();
       renderWordbook();
     });
 
