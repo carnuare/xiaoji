@@ -1,0 +1,153 @@
+// ============================================================
+// Internet Culture & Everyday Slang Vocabulary + Guide Cards
+// ============================================================
+const VOCAB_SLANG = {
+  "555": ["wū wū wū", "boohoo / crying (sounds like 呜呜呜)", "buaaa / llorando (suena como 呜呜呜)"],
+  "666": ["liù liù liù", "awesome! / smooth! (sounds like 溜)", "¡qué crack! / ¡genial! (suena como 溜)"],
+  "哈哈哈": ["hāhāhā", "hahaha / LOL", "jajaja / LOL"],
+  "哈哈": ["hāhā", "haha", "jaja"],
+  "早安": ["zǎo'ān", "good morning (social check-in)", "buenos días (saludo en redes)"],
+  "晚安": ["wǎn'ān", "good night", "buenas noches"],
+  "打卡": ["dǎkǎ", "daily check-in (study/gym/cafe)", "check-in diario (estudio/gimnasio/café)"],
+  "买买买": ["mǎi mǎi mǎi", "shop till you drop! / buy it!", "¡a comprar! / ¡cómpralo!"],
+  "摸鱼": ["mōyú", "slacking off at work (lit. catching fish)", "escaquearse en el trabajo (lit. pescar)"],
+  "在吗": ["zài ma", "u there? / are you around?", "¿estás ahí?"],
+  "笑死": ["xiàosǐ", "dying of laughter / LMAO", "me muero de risa"],
+  "爱了": ["ài le", "love it! / obsessed!", "¡me encanta! / ¡lo amo!"],
+  "绝了": ["jué le", "incredible! / next level!", "¡increíble! / ¡brutal!"],
+  "种草": ["zhòngcǎo", "tempted to buy / influenced (lit. planted grass)", "encapricharse / querer comprar (lit. plantar hierba)"],
+  "打工人": ["dǎgōngrén", "working stiff / corporate worker (humorous)", "currito / trabajador de oficina (con humor)"],
+  "社恐": ["shèkǒng", "socially awkward / introvert", "tímido social / introvertido"],
+  "吃货": ["chīhuò", "foodie", "glotón / amante de la comida (foodie)"],
+  "喵": ["miāo", "meow", "miau"],
+  "外卖": ["wàimài", "food delivery / takeout", "comida a domicilio"],
+  "刷手机": ["shuā shǒujī", "scrolling on one's phone", "mirar el móvil / hacer scroll"],
+  "早睡": ["zǎoshuì", "go to bed early", "acostarse temprano"],
+  "熬夜": ["áoyè", "stay up late", "trasnochar / quedarse despierto tarde"],
+  "真香": ["zhēnxiāng", "actually amazing! (eating your own words)", "¡qué rico! (tragarse tus palabras)"],
+  "点赞": ["diǎnzàn", "hit like / thumbs up", "dar 'me gusta' / like"],
+  "评论": ["pínglùn", "comment", "comentar / comentario"],
+  "动态": ["dòngtài", "status update / post", "publicación / estado"],
+  "帖子": ["tiězi", "social media post", "publicación / post"],
+  "多喝热水": ["duō hē rèshuǐ", "drink more hot water (classic Chinese care phrase)", "bebe más agua caliente (frase clásica china)"],
+  "辛苦了": ["xīnkǔ le", "you've worked hard!", "¡qué duro trabajaste! / ¡ánimo!"],
+  "小调查": ["xiǎo diàochá", "mini poll / survey", "mini encuesta"],
+  "超": ["chāo", "super / mega", "súper / mega"],
+  "网络": ["wǎngluò", "internet / online", "internet / en línea"],
+  "直接": ["zhíjiē", "straight up / immediately", "directamente / sin dudarlo"],
+  "躲": ["duǒ", "to hide", "esconderse"],
+  "火锅": ["huǒguō", "hotpot", "olla caliente (hotpot)"],
+};
+
+const SLANG_CARDS = [
+  {
+    "term": "哈哈哈",
+    "pinyin": "hāhāhā",
+    "meaning": "LOL / hahaha",
+    "meaningEs": "Jajaja / LOL",
+    "example": "哈哈哈，太可爱了！",
+    "exampleEn": "Hahaha, so cute!",
+    "exampleEs": "¡Jajaja, qué adorable!",
+    "tip": "Three 哈s is standard friendly laughter; more 哈s means you're really cracking up!",
+    "tipEs": "Tres 哈 son una risa amistosa estándar; ¡más 哈 significa que te partes de risa!"
+  },
+  {
+    "term": "666",
+    "pinyin": "liù liù liù",
+    "meaning": "Awesome! / Smooth!",
+    "meaningEs": "¡Qué crack! / ¡Genial!",
+    "example": "你的汉语 666！",
+    "exampleEn": "Your Chinese is awesome!",
+    "exampleEs": "¡Tu chino es genial!",
+    "tip": "6 (liù) sounds like 溜 (liū, smooth/pro). Originated in gaming, now used everywhere!",
+    "tipEs": "6 (liù) suena como 溜 (liū, hábil/pro). Nació en videojuegos y hoy se usa en todas partes."
+  },
+  {
+    "term": "555",
+    "pinyin": "wū wū wū",
+    "meaning": "Boohoo / crying 😭",
+    "meaningEs": "Buaaa / llorando 😭",
+    "example": "下雨了，没带伞，555…",
+    "exampleEn": "It's raining and I forgot my umbrella, boohoo...",
+    "exampleEs": "Llovió y no traje paraguas, buaaa…",
+    "tip": "Sounds like 呜呜呜 (sobbing). Lighthearted way to complain online.",
+    "tipEs": "Suena como 呜呜呜 (sollozar). Forma simpática y ligera de quejarse en línea."
+  },
+  {
+    "term": "打卡",
+    "pinyin": "dǎkǎ",
+    "meaning": "Daily check-in",
+    "meaningEs": "Check-in diario",
+    "example": "每天学汉语打卡！",
+    "exampleEn": "Daily Chinese study check-in!",
+    "exampleEs": "¡Check-in diario estudiando chino!",
+    "tip": "Originally punching a work timecard; now used for study streaks, gym, and cool cafés.",
+    "tipEs": "Originalmente fichar en el trabajo; hoy se usa para rachas de estudio, gimnasio y cafés."
+  },
+  {
+    "term": "摸鱼",
+    "pinyin": "mōyú",
+    "meaning": "Slacking off at work",
+    "meaningEs": "Escaquearse en el trabajo",
+    "example": "下午在公司摸鱼刷手机",
+    "exampleEn": "Slacking off scrolling my phone at work",
+    "exampleEs": "Por la tarde escaqueándome mirando el móvil en la oficina",
+    "tip": "Literally 'catching fish in muddy water' — the #1 relatable office-worker meme!",
+    "tipEs": "Literalmente 'pescar en agua revuelta': ¡el meme nº 1 de oficina en China!"
+  },
+  {
+    "term": "真香",
+    "pinyin": "zhēnxiāng",
+    "meaning": "So good! (caving in)",
+    "meaningEs": "¡Qué bueno! (tragarse tus palabras)",
+    "example": "说不喝奶茶，结果真香！",
+    "exampleEn": "Said I wouldn't drink boba, ended up loving it!",
+    "exampleEs": "Dije que no bebería bubble tea, ¡y qué rico está!",
+    "tip": "From a viral TV clip of a guy swearing he wouldn't eat the food, then saying '真香!'",
+    "tipEs": "Viene de un vídeo viral donde alguien jura no comer la comida y al probarla dice '¡真香!'."
+  },
+  {
+    "term": "种草",
+    "pinyin": "zhòngcǎo",
+    "meaning": "Tempted to buy / influenced",
+    "meaningEs": "Encapricharse / querer comprar",
+    "example": "看你的照片，被种草了！",
+    "exampleEn": "Saw your photo, now I want to buy it!",
+    "exampleEs": "¡Al ver tu foto me dieron ganas de comprarlo!",
+    "tip": "Literally 'planting grass' — desire growing fast like grass in your heart!",
+    "tipEs": "Literalmente 'plantar hierba': ¡el deseo crece rápido como hierba en tu corazón!"
+  },
+  {
+    "term": "多喝热水",
+    "pinyin": "duō hē rèshuǐ",
+    "meaning": "Drink more hot water",
+    "meaningEs": "Bebe más agua caliente",
+    "example": "生病了？多喝热水！",
+    "exampleEn": "Sick? Drink more hot water!",
+    "exampleEs": "¿Enfermo? ¡Bebe más agua caliente!",
+    "tip": "Half sincere Chinese care, half hilarious running joke because it's the universal advice.",
+    "tipEs": "Mitad cariño chino sincero, mitad broma viral porque es el consejo universal para todo."
+  },
+  {
+    "term": "在吗",
+    "pinyin": "zài ma",
+    "meaning": "U there? / Around?",
+    "meaningEs": "¿Estás ahí? / ¿Disponible?",
+    "example": "在吗？中午一起吃饭吧！",
+    "exampleEn": "U there? Let's eat lunch together!",
+    "exampleEs": "¿Estás ahí? ¡Comamos juntos al mediodía!",
+    "tip": "The classic WeChat conversation starter!",
+    "tipEs": "¡La forma clásica de iniciar conversación en WeChat!"
+  },
+  {
+    "term": "爱了 / 绝了",
+    "pinyin": "ài le / jué le",
+    "meaning": "Love it! / Incredible!",
+    "meaningEs": "¡Me encanta! / ¡Brutal!",
+    "example": "这个面条绝了！",
+    "exampleEn": "These noodles are next level!",
+    "exampleEs": "¡Estos fideos son de otro nivel!",
+    "tip": "Short, punchy reactions you can drop in any comment section.",
+    "tipEs": "Reacciones cortas y expresivas que puedes dejar en cualquier comentario."
+  }
+];

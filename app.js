@@ -46,6 +46,7 @@
     mobileFiltersCollapsed: false,
     hideUnderstood: false,
     savedWords: ["打卡", "真香", "天气", "咖啡"],
+    learnedWords: [],
     likedPosts: [],
     bookmarkedPosts: [],
     understoodPosts: [],
@@ -94,12 +95,13 @@
   }
 
   function getLexiconMeaning(word) {
-    if (state.uiLang === "es" && LEXICON_ES[word]) return LEXICON_ES[word];
-    return LEXICON[word] ? LEXICON[word][1] : "";
+    const entry = LEXICON[word];
+    if (!entry) return "";
+    return state.uiLang === "es" ? entry[2] || entry[1] : entry[1];
   }
 
   function getPersonaBio(persona) {
-    if (state.uiLang === "es" && PERSONAS_ES[persona.id]) return PERSONAS_ES[persona.id];
+    if (state.uiLang === "es" && persona.bioEs) return persona.bioEs;
     return persona.bioEn || persona.bio;
   }
 
@@ -114,10 +116,6 @@
     if (state.uiLang === "es" && post.es) {
       return { meaning: post.es, note: post.noteEs || post.note || "" };
     }
-    const es = POSTS_ES[post.id];
-    if (state.uiLang === "es" && es) {
-      return { meaning: es.es, note: es.note || "" };
-    }
     return { meaning: post.english, note: post.note || "" };
   }
 
@@ -129,39 +127,45 @@
         note: t("customReplyNote"),
       };
     }
-    if (reply.es && state.uiLang === "es") {
+    if (state.uiLang === "es" && reply.es) {
       return { meaning: reply.es, note: reply.noteEs || reply.note || "" };
-    }
-    const postEs = POSTS_ES[postId];
-    if (state.uiLang === "es" && postEs && postEs.replies && postEs.replies[reply.id]) {
-      return {
-        meaning: postEs.replies[reply.id].es,
-        note: postEs.replies[reply.id].note || "",
-      };
     }
     return { meaning: reply.english, note: reply.note || "" };
   }
 
   function getSlangLocalized(idx) {
     const base = SLANG_CARDS[idx];
-    if (state.uiLang === "es" && SLANG_ES[idx]) {
-      return { ...base, ...SLANG_ES[idx] };
+    if (state.uiLang === "es") {
+      return {
+        ...base,
+        meaning: base.meaningEs || base.meaning,
+        exampleEn: base.exampleEs || base.exampleEn,
+        tip: base.tipEs || base.tip,
+      };
     }
     return base;
   }
 
   function getGrammarLocalized(idx) {
     const base = GRAMMAR_CARDS[idx];
-    if (state.uiLang === "es" && GRAMMAR_ES[idx]) {
-      return { ...base, ...GRAMMAR_ES[idx] };
+    if (state.uiLang === "es") {
+      return {
+        ...base,
+        meaning: base.meaningEs || base.meaning,
+        en: base.es || base.en,
+      };
     }
     return base;
   }
 
   function getFillQuizLocalized(idx) {
     const base = FILL_QUIZ[idx];
-    if (state.uiLang === "es" && FILL_QUIZ_ES[idx]) {
-      return { ...base, ...FILL_QUIZ_ES[idx] };
+    if (state.uiLang === "es") {
+      return {
+        ...base,
+        en: base.es || base.en,
+        hint: base.hintEs || base.hint,
+      };
     }
     return base;
   }
@@ -286,21 +290,18 @@
   }
 
   function buildAllBuiltinPosts() {
-    const extra1 = typeof HSK1_EXPANSION_POSTS !== "undefined" ? HSK1_EXPANSION_POSTS.map(hydratePost) : [];
-    const extra3 = typeof HSK3_EXPANSION_POSTS !== "undefined" ? HSK3_EXPANSION_POSTS.map(hydratePost) : [];
-    const base = POSTS.map(hydratePost);
-    const allExtra = [...extra1, ...extra3];
+    const hsk1All = (typeof POSTS_HSK1 !== "undefined" ? POSTS_HSK1 : []).map(hydratePost);
+    const hsk2 = (typeof POSTS_HSK2 !== "undefined" ? POSTS_HSK2 : [])
+      .map(hydratePost)
+      .sort((a, b) => postComplexity(a) - postComplexity(b));
+    const mixed = (typeof POSTS_MIXED !== "undefined" ? POSTS_MIXED : [])
+      .map(hydratePost)
+      .sort((a, b) => postComplexity(a) - postComplexity(b));
 
-    const easyStarters = allExtra.filter((p) => p.starterEasy);
-    const otherHsk1 = [...base.filter((p) => p.level === "hsk1"), ...allExtra.filter((p) => p.level === "hsk1" && !p.starterEasy)].sort(
-      (a, b) => postComplexity(a) - postComplexity(b)
-    );
-    const hsk2 = [...base.filter((p) => p.level === "hsk2"), ...allExtra.filter((p) => p.level === "hsk2")].sort(
-      (a, b) => postComplexity(a) - postComplexity(b)
-    );
-    const mixed = [...base.filter((p) => p.level === "mixed"), ...allExtra.filter((p) => p.level === "mixed")].sort(
-      (a, b) => postComplexity(a) - postComplexity(b)
-    );
+    const easyStarters = hsk1All.filter((p) => p.starterEasy);
+    const otherHsk1 = hsk1All
+      .filter((p) => !p.starterEasy)
+      .sort((a, b) => postComplexity(a) - postComplexity(b));
 
     // Put the easiest starter post #1, then scatter the other 4 ultra-easy HSK 1 posts
     // gently across the early blended feed (positions #3, #5, #8, #11)!
@@ -520,7 +521,7 @@
           return escapeHtml(word);
         }
 
-        const [pinyin, _en, level] = entry;
+        const [pinyin, _en, _es, level] = entry;
         const toneClass = state.toneColors ? ` tone-${detectTone(pinyin)}` : "";
         const slangClass = level === "slang" ? " is-slang" : "";
 
@@ -544,7 +545,6 @@
     const repliesVisible = openReplies.has(post.id);
     const rawText = post.tokens.map((tk) => (Array.isArray(tk) ? tk[0] : tk)).join("");
     const loc = getPostLocalized(post);
-    const postEs = POSTS_ES[post.id];
 
     // Optional Media Card
     let mediaHtml = "";
@@ -562,7 +562,7 @@
     // Optional Quote Post
     let quoteHtml = "";
     if (post.quotePostId) {
-      const quoted = POSTS.find((p) => p.id === post.quotePostId);
+      const quoted = ALL_BUILTIN_POSTS.find((p) => p.id === post.quotePostId);
       if (quoted) {
         const qAuthor = PERSONAS[quoted.author];
         const qText = quoted.tokens.map((tk) => (Array.isArray(tk) ? tk[0] : tk)).join("");
@@ -584,20 +584,13 @@
       const pollQ =
         state.uiLang === "es" && post.poll.questionEs
           ? `${post.poll.question.split("(")[0].trim()} (${post.poll.questionEs})`
-          : state.uiLang === "es" && postEs && postEs.pollQuestion
-            ? `${post.poll.question.split("(")[0].trim()} (${postEs.pollQuestion})`
-            : post.poll.question;
+          : post.poll.question;
 
       const optsHtml = post.poll.options
         .map((o) => {
           const count = o.votes + (votedOpt === o.id ? 1 : 0);
           const pct = totalVotes ? Math.round((count / totalVotes) * 100) : 0;
-          const optLabel =
-            state.uiLang === "es" && o.labelEs
-              ? o.labelEs
-              : state.uiLang === "es" && postEs && postEs.pollOptions && postEs.pollOptions[o.id]
-                ? postEs.pollOptions[o.id]
-                : o.label;
+          const optLabel = state.uiLang === "es" && o.labelEs ? o.labelEs : o.label;
           return `
             <button class="poll-option ${votedOpt === o.id ? "voted" : ""}" data-poll-post="${post.id}" data-poll-opt="${o.id}">
               ${votedOpt ? `<span class="poll-bar" style="width:${pct}%"></span>` : ""}
@@ -672,13 +665,8 @@
       const quickReplyHtml = (post.quickReplies || []).length
         ? `<div class="quick-replies">
              ${post.quickReplies
-               .map((qr, idx) => {
-                 const qrTip =
-                   state.uiLang === "es" && qr.es
-                     ? qr.es
-                     : state.uiLang === "es" && postEs && postEs.quickReplies && postEs.quickReplies[idx]
-                       ? postEs.quickReplies[idx]
-                       : qr.en;
+               .map((qr) => {
+                 const qrTip = state.uiLang === "es" && qr.es ? qr.es : qr.en;
                  return `<button class="quick-reply-btn" data-quick-reply-post="${post.id}" data-quick-text="${escapeHtml(qr.text)}" title="${escapeHtml(qr.pinyin)} — ${escapeHtml(qrTip)}">💬 ${escapeHtml(qr.text)}</button>`;
                })
                .join("")}
@@ -764,7 +752,7 @@
       if (state.authorFilter && p.author !== state.authorFilter) return false;
       if (state.searchQuery) {
         const q = stripToneMarks(state.searchQuery.trim());
-        const esText = p.es || (POSTS_ES[p.id] ? POSTS_ES[p.id].es : "");
+        const esText = p.es || "";
         const hay = stripToneMarks(
           [
             p.tokens.map((tk) => (Array.isArray(tk) ? tk[0] : tk)).join(""),
@@ -854,8 +842,8 @@
   function renderComposerChips() {
     const el = document.getElementById("composerChips");
     if (!el) return;
-    el.innerHTML = COMPOSER_CHIPS.map((c, idx) => {
-      const tip = state.uiLang === "es" && COMPOSER_CHIPS_ES[idx] ? COMPOSER_CHIPS_ES[idx] : c.en;
+    el.innerHTML = COMPOSER_CHIPS.map((c) => {
+      const tip = state.uiLang === "es" && c.es ? c.es : c.en;
       return `<button class="phrase-chip" type="button" data-insert="${escapeHtml(c.text)}" title="${escapeHtml(tip)} (${c.level})">+ ${escapeHtml(c.text)}</button>`;
     }).join("");
   }
@@ -921,18 +909,17 @@
     if (state.wbTab === "saved") {
       words = state.savedWords.filter((w) => LEXICON[w]);
     } else if (state.wbTab === "hsk1") {
-      words = Object.keys(LEXICON).filter((w) => LEXICON[w][2] === 1);
+      words = OFFICIAL_HSK1_WORDS.filter((w) => LEXICON[w]);
     } else if (state.wbTab === "hsk2") {
-      words = Object.keys(LEXICON).filter((w) => LEXICON[w][2] === 2);
+      words = OFFICIAL_HSK2_WORDS.filter((w) => LEXICON[w]);
     } else if (state.wbTab === "slang") {
-      words = Object.keys(LEXICON).filter((w) => LEXICON[w][2] === "slang");
+      words = Object.keys(VOCAB_SLANG);
     }
 
     if (q) {
       words = words.filter((w) => {
-        const [py, en] = LEXICON[w];
-        const es = LEXICON_ES[w] || "";
-        return stripToneMarks(w + " " + py + " " + en + " " + es).includes(q);
+        const [py, en, es] = LEXICON[w];
+        return stripToneMarks(w + " " + py + " " + en + " " + (es || "")).includes(q);
       });
     }
 
@@ -944,12 +931,13 @@
 
     container.innerHTML = words
       .map((w) => {
-        const [py, _en, lvl] = LEXICON[w];
+        const [py, _en, _es, lvl] = LEXICON[w];
         const meaning = getLexiconMeaning(w);
         const isSaved = state.savedWords.includes(w);
+        const isLearned = state.learnedWords.includes(w);
         const toneCls = state.toneColors ? ` tone-${detectTone(py)}` : "";
         return `
-          <div class="vocab-card">
+          <div class="vocab-card ${isLearned ? "learned" : ""}">
             <div class="vocab-top">
               <span class="vocab-hanzi${toneCls}">${escapeHtml(w)}</span>
               ${levelBadgeHtml(lvl)}
@@ -959,6 +947,7 @@
             <div class="vocab-actions">
               <button class="mini-btn" data-speak="${escapeHtml(w)}">${escapeHtml(t("popSpeak"))}</button>
               <button class="mini-btn ${isSaved ? "active" : ""}" data-toggle-save-word="${escapeHtml(w)}">${escapeHtml(isSaved ? t("popSaved") : t("popSave"))}</button>
+              <button class="mini-btn ${isLearned ? "learned" : ""}" data-toggle-learned-word="${escapeHtml(w)}">${escapeHtml(isLearned ? t("wordGotItDone") : t("wordGotIt"))}</button>
             </div>
           </div>`;
       })
@@ -1026,12 +1015,12 @@
     const qLevel = state.quizLevel || "all";
 
     if (mode === "vocab") {
-      const allPool = Object.keys(LEXICON).filter((w) => [1, 2, "slang"].includes(LEXICON[w][2]) && w.length <= 4);
+      const allPool = Object.keys(LEXICON).filter((w) => [1, 2, "slang"].includes(LEXICON[w][3]) && w.length <= 4);
       let pool = allPool;
       if (qLevel === "hsk1") {
-        pool = Object.keys(LEXICON).filter((w) => LEXICON[w][2] === 1 && w.length <= 4);
+        pool = OFFICIAL_HSK1_WORDS.filter((w) => LEXICON[w]);
       } else if (qLevel === "hsk2") {
-        pool = Object.keys(LEXICON).filter((w) => LEXICON[w][2] === 2 && w.length <= 4);
+        pool = OFFICIAL_HSK2_WORDS.filter((w) => LEXICON[w]);
       } else if (qLevel === "saved") {
         pool = state.savedWords.filter((w) => LEXICON[w]);
         if (!pool.length) {
@@ -1049,7 +1038,7 @@
       }));
       quizState.current = {
         mode,
-        level: LEXICON[target][2],
+        level: LEXICON[target][3],
         prompt: target,
         speakText: target,
         sub: t("quizVocabSub"),
@@ -1058,7 +1047,7 @@
         options,
       };
     } else if (mode === "listen") {
-      const allPosts = ALL_BUILTIN_POSTS.length ? ALL_BUILTIN_POSTS : POSTS;
+      const allPosts = ALL_BUILTIN_POSTS;
       let pool = allPosts;
       if (qLevel === "hsk1") {
         pool = allPosts.filter((p) => p.level === "hsk1");
@@ -1209,7 +1198,7 @@
     const entry = LEXICON[word];
     if (!entry) return;
     activePopoverWord = word;
-    const [pinyin, _en, level] = entry;
+    const [pinyin, _en, _es, level] = entry;
     const pop = document.getElementById("wordPopover");
     const isSaved = state.savedWords.includes(word);
 
@@ -1225,9 +1214,16 @@
     saveBtn.textContent = isSaved ? t("popSaved") : t("popSave");
     saveBtn.classList.toggle("saved", isSaved);
 
+    const isLearned = state.learnedWords.includes(word);
+    const learnedBtn = document.getElementById("popLearned");
+    if (learnedBtn) {
+      learnedBtn.textContent = isLearned ? t("wordGotItDone") : t("wordGotIt");
+      learnedBtn.classList.toggle("learned", isLearned);
+    }
+
     pop.hidden = false;
     const rect = anchorEl.getBoundingClientRect();
-    const popW = 260;
+    const popW = Math.min(296, window.innerWidth - 24);
     let left = Math.min(window.innerWidth - popW - 12, Math.max(12, rect.left + rect.width / 2 - popW / 2));
     let top = rect.bottom + 8;
     if (top + 170 > window.innerHeight) {
@@ -1256,15 +1252,26 @@
     if (state.view === "wordbook") renderWordbook();
   }
 
+  function toggleLearnedWord(word) {
+    const idx = state.learnedWords.indexOf(word);
+    if (idx >= 0) {
+      state.learnedWords.splice(idx, 1);
+      showToast(t("toastUnlearnedWord", word));
+    } else {
+      state.learnedWords.push(word);
+      showToast(t("toastLearnedWord", word));
+    }
+    saveState();
+    updateStats();
+    if (state.view === "wordbook") renderWordbook();
+  }
+
   // -------------------- AUTO-REPLY BOT --------------------
   function pickAutoReply(userText) {
-    for (let i = 0; i < AUTO_REPLIES.length; i++) {
-      if (AUTO_REPLIES[i].keywords.some((kw) => userText.includes(kw))) {
-        return { ...AUTO_REPLIES[i], ...(AUTO_REPLIES_ES[i] ? { es: AUTO_REPLIES_ES[i].es, noteEs: AUTO_REPLIES_ES[i].note } : {}) };
-      }
+    for (const r of AUTO_REPLIES) {
+      if (r.keywords.some((kw) => userText.includes(kw))) return r;
     }
-    const idx = Math.floor(Math.random() * FALLBACK_REPLIES.length);
-    return { ...FALLBACK_REPLIES[idx], ...(FALLBACK_REPLIES_ES[idx] ? { es: FALLBACK_REPLIES_ES[idx].es, noteEs: FALLBACK_REPLIES_ES[idx].note } : {}) };
+    return FALLBACK_REPLIES[Math.floor(Math.random() * FALLBACK_REPLIES.length)];
   }
 
   function scheduleBotReply(postId, userText) {
@@ -1275,7 +1282,7 @@
         author: tpl.author,
         level: tpl.level,
         time: "刚刚",
-        tokens: tpl.tokens,
+        tokens: tokenizeChinese(tpl.text),
         pinyin: tpl.pinyin,
         english: tpl.english,
         es: tpl.es,
@@ -1384,22 +1391,8 @@
   // -------------------- STATS & PREFERENCES --------------------
   function computeHsk1Coverage() {
     if (typeof OFFICIAL_HSK1_WORDS === "undefined") return { seen: 0, total: 300 };
-    const seenSet = new Set();
-    const all = getAllPosts();
-    for (const p of all) {
-      if (!state.understoodPosts.includes(p.id)) continue;
-      for (const tk of p.tokens) {
-        const w = Array.isArray(tk) ? tk[0] : tk;
-        seenSet.add(w);
-      }
-      for (const r of getRepliesForPost(p)) {
-        for (const tk of r.tokens) {
-          const w = Array.isArray(tk) ? tk[0] : tk;
-          seenSet.add(w);
-        }
-      }
-    }
-    const seen = OFFICIAL_HSK1_WORDS.filter((w) => seenSet.has(w)).length;
+    const learnedSet = new Set(state.learnedWords || []);
+    const seen = OFFICIAL_HSK1_WORDS.filter((w) => learnedSet.has(w)).length;
     return { seen, total: OFFICIAL_HSK1_WORDS.length };
   }
 
@@ -1695,6 +1688,14 @@
       saveBtn.textContent = isSaved ? t("popSaved") : t("popSave");
       saveBtn.classList.toggle("saved", isSaved);
     });
+    document.getElementById("popLearned").addEventListener("click", () => {
+      if (!activePopoverWord) return;
+      toggleLearnedWord(activePopoverWord);
+      const isLearned = state.learnedWords.includes(activePopoverWord);
+      const learnedBtn = document.getElementById("popLearned");
+      learnedBtn.textContent = isLearned ? t("wordGotItDone") : t("wordGotIt");
+      learnedBtn.classList.toggle("learned", isLearned);
+    });
 
     // Delegated clicks across the app
     document.addEventListener("click", (e) => {
@@ -1818,6 +1819,12 @@
       const wbSaveBtn = e.target.closest("[data-toggle-save-word]");
       if (wbSaveBtn) {
         toggleSaveWord(wbSaveBtn.dataset.toggleSaveWord);
+        return;
+      }
+
+      const wbLearnedBtn = e.target.closest("[data-toggle-learned-word]");
+      if (wbLearnedBtn) {
+        toggleLearnedWord(wbLearnedBtn.dataset.toggleLearnedWord);
         return;
       }
     });

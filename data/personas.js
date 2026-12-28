@@ -1,0 +1,148 @@
+// ============================================================
+// Personas — Mock Chinese Social Network Users
+// ============================================================
+const PERSONAS = {
+  "xiaomei": {
+    "id": "xiaomei",
+    "name": "小美",
+    "pinyinName": "Xiǎoměi",
+    "handle": "@xiaomei_bj",
+    "avatar": "🌸",
+    "avatarBg": "linear-gradient(135deg, #ff9a9e 0%, #fecfef 100%)",
+    "level": "HSK 1",
+    "bio": "北京学生 · 喜欢喝茶、看书和猫 🐱",
+    "bioEn": "Beijing student · Loves tea, reading & cats",
+    "verified": false,
+    "bioEs": "Estudiante en Pekín · Le encanta el té, leer y los gatos"
+  },
+  "daming": {
+    "id": "daming",
+    "name": "大明",
+    "pinyinName": "Dàmíng",
+    "handle": "@daming_eat",
+    "avatar": "🍚",
+    "avatarBg": "linear-gradient(135deg, #f6d365 0%, #fda085 100%)",
+    "level": "HSK 1",
+    "bio": "每天都想吃中国菜！",
+    "bioEn": "Wants to eat Chinese food every day!",
+    "verified": false,
+    "bioEs": "¡Quiere comer comida china todos los días!"
+  },
+  "anna": {
+    "id": "anna",
+    "name": "安娜",
+    "pinyinName": "Ānnà",
+    "handle": "@anna_study",
+    "avatar": "📚",
+    "avatarBg": "linear-gradient(135deg, #a1c4fd 0%, #c2e9fb 100%)",
+    "level": "HSK 1",
+    "bio": "正在学汉语 · 请多关照！",
+    "bioEn": "Learning Chinese · Nice to meet everyone!",
+    "verified": false,
+    "bioEs": "Aprendiendo chino · ¡Encantada de conoceros!"
+  },
+  "aqiang": {
+    "id": "aqiang",
+    "name": "咖啡控阿强",
+    "pinyinName": "Āqiáng",
+    "handle": "@aqiang_coffee",
+    "avatar": "☕",
+    "avatarBg": "linear-gradient(135deg, #d4a373 0%, #a98467 100%)",
+    "level": "HSK 2",
+    "bio": "没有咖啡就不能上班的打工人",
+    "bioEn": "Office worker who cannot function without coffee",
+    "verified": true,
+    "bioEs": "Oficinista que no puede funcionar sin café"
+  },
+  "linlin": {
+    "id": "linlin",
+    "name": "旅行家林琳",
+    "pinyinName": "Línlín",
+    "handle": "@linlin_go",
+    "avatar": "✈️",
+    "avatarBg": "linear-gradient(135deg, #84fab0 0%, #8fd3f4 100%)",
+    "level": "HSK 2",
+    "bio": "喜欢旅游、拍照和好天气 ☀️",
+    "bioEn": "Loves traveling, photos & sunny weather",
+    "verified": true,
+    "bioEs": "Le encanta viajar, hacer fotos y el buen tiempo"
+  },
+  "xiaoju": {
+    "id": "xiaoju",
+    "name": "橘猫小胖",
+    "pinyinName": "Xiǎopàng",
+    "handle": "@cat_xiaopang",
+    "avatar": "🐱",
+    "avatarBg": "linear-gradient(135deg, #fbc2eb 0%, #f6d365 100%)",
+    "level": "HSK 1+2",
+    "bio": "喵~ 每天吃饭、睡觉、看电脑",
+    "bioEn": "Meow~ Eat, sleep, stare at laptops daily",
+    "verified": false,
+    "bioEs": "Miau~ Comer, dormir y mirar portátiles a diario"
+  },
+  "xiaokai": {
+    "id": "xiaokai",
+    "name": "运动小凯",
+    "pinyinName": "Xiǎokǎi",
+    "handle": "@kai_sport",
+    "avatar": "🏀",
+    "avatarBg": "linear-gradient(135deg, #667eea 0%, #764ba2 100%)",
+    "level": "HSK 2",
+    "bio": "跑步、打篮球、每天运动打卡！",
+    "bioEn": "Running, basketball, daily workout check-ins!",
+    "verified": false,
+    "bioEs": "¡Correr, baloncesto y check-in diario de ejercicio!"
+  },
+  "ahua": {
+    "id": "ahua",
+    "name": "吃货阿花",
+    "pinyinName": "Āhuā",
+    "handle": "@ahua_food",
+    "avatar": "🍜",
+    "avatarBg": "linear-gradient(135deg, #ff758c 0%, #ff7eb3 100%)",
+    "level": "HSK 1+2",
+    "bio": "面条、西瓜、奶茶爱好者 🧋",
+    "bioEn": "Noodles, watermelon & milk tea enthusiast",
+    "verified": true,
+    "bioEs": "Fan de los fideos, la sandía y el té con leche"
+  },
+  "wanglaoshi": {
+    "id": "wanglaoshi",
+    "name": "王老师",
+    "pinyinName": "Wáng Lǎoshī",
+    "handle": "@laoshi_wang",
+    "avatar": "👩‍🏫",
+    "avatarBg": "linear-gradient(135deg, #43e97b 0%, #38f9d7 100%)",
+    "level": "HSK 1+2",
+    "bio": "汉语老师 · 每天分享实用的中文和网络用语",
+    "bioEn": "Chinese teacher · Sharing everyday Chinese & net slang",
+    "verified": true,
+    "bioEs": "Profesora de chino · Comparte chino cotidiano y jerga"
+  },
+  "xiaoyu": {
+    "id": "xiaoyu",
+    "name": "夜猫子小宇",
+    "pinyinName": "Xiǎoyǔ",
+    "handle": "@xiaoyu_night",
+    "avatar": "🌙",
+    "avatarBg": "linear-gradient(135deg, #30cfd0 0%, #330867 100%)",
+    "level": "HSK 2",
+    "bio": "晚上不睡觉，喜欢看电影、听歌",
+    "bioEn": "Up late watching movies and listening to music",
+    "verified": false,
+    "bioEs": "Trasnochador viendo películas y escuchando música"
+  },
+  "user": {
+    "id": "user",
+    "name": "我 (学习者)",
+    "pinyinName": "Wǒ",
+    "handle": "@chinoso_learner",
+    "avatar": "🐼",
+    "avatarBg": "linear-gradient(135deg, #4facfe 0%, #00f2fe 100%)",
+    "level": "HSK 1+2",
+    "bio": "通过刷中文社交媒体学汉语！",
+    "bioEn": "Learning Chinese by browsing social media!",
+    "verified": false,
+    "bioEs": "¡Aprendiendo chino navegando en redes sociales!"
+  }
+};

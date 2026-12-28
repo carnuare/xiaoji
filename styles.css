@@ -909,6 +909,7 @@ body.show-ruby .reply-text { line-height: 2.25; }
 }
 .mini-btn:hover { border-color: var(--primary); color: var(--primary); }
 .mini-btn.active { background: var(--primary); color: #fff; border-color: var(--primary); }
+.mini-btn.learned { background: var(--hsk1-bg); color: var(--hsk1-fg); border-color: #16a34a; }
 
 /* Quick Replies + Reply Box */
 .quick-replies {
@@ -1049,12 +1050,16 @@ body.show-ruby .reply-text { line-height: 2.25; }
   display: flex;
   flex-direction: column;
   gap: 4px;
+  transition: border-color 0.15s;
+}
+.vocab-card.learned {
+  border-left: 4px solid #16a34a;
 }
 .vocab-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .vocab-hanzi { font-size: 22px; font-weight: 800; }
 .vocab-py { font-size: 13px; color: var(--primary); font-weight: 600; }
 .vocab-en { font-size: 13.5px; color: var(--text-muted); }
-.vocab-actions { display: flex; gap: 6px; margin-top: 6px; }
+.vocab-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 
 .cards-stack { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 .info-card {
@@ -1144,7 +1149,8 @@ body.show-ruby .reply-text { line-height: 2.25; }
 .word-popover {
   position: fixed;
   z-index: 100;
-  width: 260px;
+  width: 296px;
+  max-width: calc(100vw - 24px);
   background: var(--surface);
   border: 1px solid var(--border);
   border-radius: 16px;
@@ -1163,19 +1169,21 @@ body.show-ruby .reply-text { line-height: 2.25; }
 }
 .pop-pinyin { font-size: 15px; font-weight: 700; color: var(--primary); margin: 4px 0 2px; }
 .pop-en { font-size: 14px; color: var(--text); margin-bottom: 10px; }
-.pop-actions { display: flex; gap: 8px; }
+.pop-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 .pop-btn {
-  flex: 1;
+  flex: 1 1 auto;
   border: 1px solid var(--border);
   background: var(--surface-soft);
   border-radius: 10px;
   padding: 6px 8px;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  white-space: nowrap;
 }
 .pop-btn:hover { border-color: var(--primary); color: var(--primary); }
 .pop-btn.saved { background: var(--mixed-bg); color: var(--mixed-fg); border-color: transparent; }
+.pop-btn.learned { background: var(--hsk1-bg); color: var(--hsk1-fg); border-color: #16a34a; }
 
 .toast {
   position: fixed;
