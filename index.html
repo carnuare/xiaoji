@@ -240,6 +240,7 @@
         <header class="sticky-header">
           <div class="header-top">
             <h1>生词本 <span class="sub-en" data-i18n="wordbookTitle">Vocabulary &amp; Saved Words</span></h1>
+            <button type="button" id="wbPracticeBtn" class="btn-primary wb-practice-btn" data-i18n="wbPracticeBtn">🎯 Practice Set</button>
           </div>
           <div class="wordbook-controls">
             <div class="tab-group" id="wordbookTabs">
@@ -263,17 +264,6 @@
         <header class="sticky-header">
           <div class="header-top">
             <h1>小测验 <span class="sub-en" data-i18n="quizTitle">Interactive Practice</span></h1>
-          </div>
-          <div class="tab-group" id="quizModeTabs">
-            <button class="cat-tab active" data-qmode="vocab" data-i18n="quizTabVocab">📝 Vocab Match</button>
-            <button class="cat-tab" data-qmode="listen" data-i18n="quizTabListen">🔊 Listening</button>
-            <button class="cat-tab" data-qmode="fill" data-i18n="quizTabFill">✏️ Fill Blank</button>
-          </div>
-          <div class="level-bar quiz-level-bar" id="quizLevelTabs">
-            <button class="level-pill active" data-qlevel="all" data-i18n="quizLvlAll">All Levels</button>
-            <button class="level-pill hsk1" data-qlevel="hsk1">HSK 1</button>
-            <button class="level-pill hsk2" data-qlevel="hsk2">HSK 2</button>
-            <button class="level-pill mixed" data-qlevel="saved" data-i18n="quizLvlSaved">⭐ Saved Words</button>
           </div>
         </header>
         <div id="quizContainer" class="quiz-container"></div>
@@ -358,6 +348,7 @@
   <!-- Toast notification -->
   <div id="toast" class="toast" hidden></div>
 
+  <script src="https://cdn.jsdelivr.net/npm/hanzi-writer@3.5/dist/hanzi-writer.min.js"></script>
   <script src="data/ui.js"></script>
   <script src="data/personas.js"></script>
   <script src="data/vocab/hsk1.js"></script>

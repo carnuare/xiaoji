@@ -39,6 +39,9 @@
     wbSort: "default", // "default" | "known" | "unknown"
     quizMode: "vocab",
     quizLevel: "all",
+    quizStatus: "all", // "all" | "unknown" | "known"
+    quizRoundSize: 0, // 0 = endless, or 5 | 10 | 20
+    wordStats: {}, // word -> { seen, correct, wrong, lastAt }
     showRuby: false,
     toneColors: false,
     slowAudio: true,
@@ -61,7 +64,33 @@
   let expandedTranslations = new Set(); // post/reply IDs with Translate+Pinyin open
   let openReplies = new Set(["h1_easy_1", "p1", "p9", "p17"]); // pre-open starter + fun threads
   let activePopoverWord = null;
-  let quizState = { score: 0, total: 0, current: null, answered: false };
+  let quizState = {
+    screen: "home", // "home" | "setup" | "play"
+    showHelp: false,
+    score: 0,
+    total: 0,
+    current: null,
+    answered: false,
+    queue: [],
+    roundTotal: 0,
+    roundDone: 0,
+    roundFirstTryCorrect: 0,
+    retriedKeys: new Set(),
+    activeWriter: null,
+  };
+
+  const QUIZ_MODES_META = [
+    { id: "vocab", icon: "📝", nameKey: "quizTabVocab", descKey: "quizDescVocab", bg: "linear-gradient(135deg, #e0e7ff 0%, #c7d2fe 100%)", isWordMode: true },
+    { id: "pinyin", icon: "⌨️", nameKey: "quizTabPinyin", descKey: "quizDescPinyin", bg: "linear-gradient(135deg, #fce7f3 0%, #fbcfe8 100%)", isWordMode: true },
+    { id: "translate", icon: "💬", nameKey: "quizTabTranslate", descKey: "quizDescTranslate", bg: "linear-gradient(135deg, #fef3c7 0%, #fde68a 100%)", isWordMode: true },
+    { id: "write", icon: "✍️", nameKey: "quizTabWrite", descKey: "quizDescWrite", bg: "linear-gradient(135deg, #dcfce7 0%, #bbf7d0 100%)", isWordMode: true },
+    { id: "listen", icon: "🔊", nameKey: "quizTabListen", descKey: "quizDescListen", bg: "linear-gradient(135deg, #dbeafe 0%, #bfdbfe 100%)", isWordMode: false },
+    { id: "fill", icon: "✏️", nameKey: "quizTabFill", descKey: "quizDescFill", bg: "linear-gradient(135deg, #f3e8ff 0%, #e9d5ff 100%)", isWordMode: false },
+  ];
+
+  function getQuizModeMeta(id) {
+    return QUIZ_MODES_META.find((m) => m.id === id) || QUIZ_MODES_META[0];
+  }
   const PAGE_SIZE = 25;
   let visibleCount = PAGE_SIZE;
   let shuffledOrderIds = null; // null = default blended order; array of post IDs = shuffled
@@ -1025,6 +1054,283 @@
     }).join("");
   }
 
+  // -------------------- PINYIN PARSER, CONVERTER & GRADER --------------------
+  const TONE_MARK_MAP = {
+    a: ["a", "ā", "á", "ǎ", "à", "a"],
+    e: ["e", "ē", "é", "ě", "è", "e"],
+    i: ["i", "ī", "í", "ǐ", "ì", "i"],
+    o: ["o", "ō", "ó", "ǒ", "ò", "o"],
+    u: ["u", "ū", "ú", "ǔ", "ù", "u"],
+    v: ["ü", "ǖ", "ǘ", "ǚ", "ǜ", "ü"],
+  };
+
+  const CHAR_TO_BASE_TONE = {};
+  for (const [base, forms] of Object.entries(TONE_MARK_MAP)) {
+    for (let tone = 1; tone <= 4; tone++) {
+      CHAR_TO_BASE_TONE[forms[tone]] = [base, tone];
+    }
+  }
+  CHAR_TO_BASE_TONE["ü"] = ["v", 0];
+
+  // Valid Mandarin base syllables (using "v" for ü) sorted longest-first for greedy parsing
+  const MANDARIN_SYLLABLES = [
+    "zhuang","chuang","shuang","zhang","chang","shang","zheng","cheng","sheng","zhong","chong","zhuan","chuan","shuan","zhao","chao","shao","zhou","chou","shou","zhai","chai","shai","zhei","shei","zhan","chan","shan","zhen","chen","shen","zhua","shua","zhuo","chuo","shuo","zhui","chui","shui","zhun","chun","shun","liang","niang","jiang","qiang","xiang","guang","kuang","huang","xiong","jiong","qiong",
+    "bang","pang","mang","fang","dang","tang","nang","lang","gang","kang","hang","zang","cang","sang","rang","yang","wang","beng","peng","meng","feng","deng","teng","neng","leng","geng","keng","heng","zeng","ceng","seng","reng","ying","bing","ping","ming","ding","ting","ning","ling","jing","qing","xing","dong","tong","nong","long","gong","kong","hong","zong","cong","song","rong","yong",
+    "bian","pian","mian","dian","tian","nian","lian","jian","qian","xian","biao","piao","miao","diao","tiao","niao","liao","jiao","qiao","xiao","duan","tuan","nuan","luan","guan","kuan","huan","zuan","cuan","suan","ruan","juan","quan","xuan","yuan","guai","kuai","huai","diao","tiao","zhan","zhao","zhen","zhui","zhun","zhuo",
+    "bai","pai","mai","dai","tai","nai","lai","gai","kai","hai","zai","cai","sai","bei","pei","mei","fei","dei","nei","lei","gei","kei","hei","zei","bao","pao","mao","dao","tao","nao","lao","gao","kao","hao","zao","cao","sao","rao","yao","pou","mou","fou","dou","tou","nou","lou","gou","kou","hou","zou","cou","sou","rou","you",
+    "ban","pan","man","fan","dan","tan","nan","lan","gan","kan","han","zan","can","san","ran","yan","wan","ben","pen","men","fen","den","nen","gen","ken","hen","zen","cen","sen","ren","wen","bin","pin","min","nin","lin","jin","qin","xin","yin","bie","pie","mie","die","tie","nie","lie","jie","qie","xie","yue","nve","lve","jue","que","xue",
+    "dia","lia","jia","qia","xia","gua","kua","hua","duo","tuo","nuo","luo","guo","kuo","huo","zuo","cuo","suo","ruo","dui","tui","gui","kui","hui","zui","cui","sui","rui","dun","tun","lun","gun","kun","hun","zun","cun","sun","run","jun","qun","xun","yun","diu","niu","liu","jiu","qiu","xiu","ang","eng","ing","ong","zhi","chi","shi","zha","cha","sha","zhe","che","she","zhu","chu","shu",
+    "ba","pa","ma","fa","da","ta","na","la","ga","ka","ha","za","ca","sa","ya","wa","bo","po","mo","fo","lo","yo","wo","me","de","te","ne","le","ge","ke","he","ze","ce","se","re","ye","bi","pi","mi","di","ti","ni","li","ji","qi","xi","zi","ci","si","ri","yi","bu","pu","mu","fu","du","tu","nu","lu","gu","ku","hu","zu","cu","su","ru","ju","qu","xu","yu","wu","nv","lv",
+    "ai","ei","ao","ou","an","en","er","a","o","e","r"
+  ];
+  const MANDARIN_SYL_SET = new Set(MANDARIN_SYLLABLES);
+
+  function applyToneToSyllable(rawSyl, tone) {
+    let s = rawSyl.toLowerCase();
+    if (!tone || tone === 5) return s.replace(/v/g, "ü");
+    // Determine vowel index per standard Pinyin rules: a/e -> o in ou -> last vowel
+    let idx = s.indexOf("a");
+    if (idx < 0) idx = s.indexOf("e");
+    if (idx < 0 && s.includes("ou")) idx = s.indexOf("o");
+    if (idx < 0) {
+      for (let i = s.length - 1; i >= 0; i--) {
+        if ("iouv".includes(s[i])) {
+          idx = i;
+          break;
+        }
+      }
+    }
+    if (idx < 0) return s.replace(/v/g, "ü");
+    const ch = s[idx];
+    const marked = (TONE_MARK_MAP[ch] && TONE_MARK_MAP[ch][tone]) || ch;
+    return (s.slice(0, idx) + marked + s.slice(idx + 1)).replace(/v/g, "ü");
+  }
+
+  function numberedPinyinToDisplay(raw) {
+    const clean = String(raw || "").trim();
+    if (!clean) return "";
+    // Replace any letters followed by a tone digit 1-5 (and optional erhua 'r' like dian3r)
+    return clean.replace(/([a-zA-ZüÜ]+)([1-5])(r(?![a-zA-Z]))?/g, (_, letters, digit, erhua = "") => {
+      const lower = letters.toLowerCase().replace(/ü/g, "v");
+      const tone = Number(digit);
+      if (MANDARIN_SYL_SET.has(lower) || (lower.endsWith("r") && lower.length > 1 && MANDARIN_SYL_SET.has(lower.slice(0, -1)))) {
+        return applyToneToSyllable(lower, tone) + erhua;
+      }
+      for (let cut = 1; cut < lower.length; cut++) {
+        const suffix = lower.slice(cut);
+        if (MANDARIN_SYL_SET.has(suffix) || (suffix.endsWith("r") && suffix.length > 1 && MANDARIN_SYL_SET.has(suffix.slice(0, -1)))) {
+          return lower.slice(0, cut).replace(/v/g, "ü") + applyToneToSyllable(suffix, tone) + erhua;
+        }
+      }
+      return applyToneToSyllable(lower, tone) + erhua;
+    }).replace(/v/g, "ü").replace(/V/g, "Ü");
+  }
+
+  function parsePinyinSyllables(raw) {
+    // Convert tone marks into base letters + tone array while preserving explicit boundaries
+    const str = String(raw || "").trim().toLowerCase();
+    if (!str) return [];
+
+    // First split by explicit separators (spaces, apostrophes, hyphens)
+    const chunks = str.split(/[\s'\-’]+/).filter(Boolean);
+    const units = [];
+
+    for (const chunk of chunks) {
+      // Sub-split inside a chunk if digits 1-5 appear mid-chunk (e.g. "tian1qi4", "yi4dian3r")
+      const subParts = chunk.match(/[a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ]+(?:[1-5]r?(?![a-züāáǎàēéěèīíǐìōóǒòūúǔùǖǘǚǜ])|[1-5])?/g) || [];
+      for (const part of subParts) {
+        let digitTone = 0;
+        let letters = part;
+        const mDigit = part.match(/^(.+?)([1-5])(r?)$/);
+        if (mDigit) {
+          letters = mDigit[1] + (mDigit[3] || "");
+          digitTone = Number(mDigit[2]);
+        }
+
+        // Scan letters into base + per-char tone marks
+        const chars = Array.from(letters);
+        let baseStr = "";
+        const charTones = [];
+        for (const ch of chars) {
+          if (CHAR_TO_BASE_TONE[ch]) {
+            baseStr += CHAR_TO_BASE_TONE[ch][0];
+            charTones.push(CHAR_TO_BASE_TONE[ch][1]);
+          } else {
+            baseStr += ch;
+            charTones.push(0);
+          }
+        }
+
+        // Greedy split into Mandarin syllables (handling erhua 'r' attached to previous syllable)
+        let i = 0;
+        const localUnits = [];
+        while (i < baseStr.length) {
+          let matched = null;
+          for (let len = Math.min(6, baseStr.length - i); len >= 1; len--) {
+            const cand = baseStr.slice(i, i + len);
+            if (MANDARIN_SYL_SET.has(cand)) {
+              // Avoid splitting "tian" as "ti"+"an" or "gongan" badly: lookahead check
+              const rem = baseStr.slice(i + len);
+              if (rem.length === 0 || startsWithValidSyllable(rem)) {
+                matched = cand;
+                break;
+              }
+            }
+          }
+          if (!matched) {
+            matched = baseStr.slice(i);
+          }
+          // Check trailing erhua 'r' (e.g. dianr, nar, wanr, tiaor, huir, hair)
+          let end = i + matched.length;
+          if (end < baseStr.length && baseStr[end] === "r" && matched !== "er") {
+            const afterR = baseStr.slice(end + 1);
+            if (afterR.length === 0 || startsWithValidSyllable(afterR)) {
+              matched += "r";
+              end += 1;
+            }
+          }
+          let tone = 5;
+          for (let k = i; k < end; k++) {
+            if (charTones[k] > 0) {
+              tone = charTones[k];
+              break;
+            }
+          }
+          localUnits.push({ base: matched, tone });
+          i = end;
+        }
+        // Apply trailing digitTone to the last syllable of this sub-part
+        if (digitTone > 0 && localUnits.length) {
+          localUnits[localUnits.length - 1].tone = digitTone;
+        }
+        units.push(...localUnits);
+      }
+    }
+    return units;
+  }
+
+  function startsWithValidSyllable(s) {
+    if (!s) return true;
+    for (let len = Math.min(6, s.length); len >= 1; len--) {
+      if (MANDARIN_SYL_SET.has(s.slice(0, len))) return true;
+    }
+    return false;
+  }
+
+  function matchPinyinAlternative(userUnits, targetUnits, targetHanzi) {
+    if (!userUnits.length || !targetUnits.length) return "wrong";
+    const userBase = userUnits.map((u) => u.base).join("");
+    const targetBase = targetUnits.map((u) => u.base).join("");
+    if (userBase !== targetBase) return "wrong";
+    if (userUnits.length !== targetUnits.length) return "tone_mismatch";
+
+    const hanziChars = Array.from(targetHanzi || "");
+    for (let i = 0; i < targetUnits.length; i++) {
+      const ut = userUnits[i].tone;
+      const tt = targetUnits[i].tone;
+      if (ut === tt) continue;
+      // Allow standard sandhi flexibility on 一 (1/2/4) and 不 (4/2)
+      const ch = hanziChars[i];
+      if (ch === "一" && [1, 2, 4].includes(ut) && [1, 2, 4].includes(tt)) continue;
+      if (ch === "不" && [2, 4].includes(ut) && [2, 4].includes(tt)) continue;
+      return "tone_mismatch";
+    }
+    return "exact";
+  }
+
+  function gradePinyinAgainstWord(userInput, targetWord) {
+    const entry = LEXICON[targetWord];
+    if (!entry) return "wrong";
+    const userUnits = parsePinyinSyllables(userInput);
+    if (!userUnits.length) return "wrong";
+
+    const alts = entry[0].split("/").map((s) => s.trim()).filter(Boolean);
+    let best = "wrong";
+    for (const alt of alts) {
+      const res = matchPinyinAlternative(userUnits, parsePinyinSyllables(alt), targetWord);
+      if (res === "exact") return "exact";
+      if (res === "tone_mismatch") best = "tone_mismatch";
+    }
+    return best;
+  }
+
+  // Curated synonym groups so Translate -> 中文 accepts natural HSK 1/2 equivalents
+  const SYNONYM_GROUPS = [
+    ["哪儿", "哪里"],
+    ["这儿", "这里"],
+    ["那儿", "那里"],
+    ["星期天", "星期日"],
+    ["二", "两"],
+    ["块", "元"],
+    ["饭店", "饭馆"],
+    ["外", "外边", "外面"],
+    ["面条", "面条儿"],
+    ["公共汽车", "公交车"],
+    ["帮", "帮忙", "帮助"],
+    ["但", "但是"],
+    ["忘", "忘记"],
+    ["睡", "睡觉"],
+    ["学", "学习"],
+    ["游", "游泳"],
+    ["跑", "跑步"],
+    ["汉语", "中文"],
+    ["真", "真的"],
+    ["高兴", "开心", "快乐"],
+    ["说", "说话"],
+    ["对不起", "不好意思"],
+    ["没关系", "没事"],
+    ["走", "走路"],
+    ["考", "考试"],
+    ["名字", "姓名"],
+    ["孩子", "小朋友", "小孩儿"],
+    ["商店", "店"],
+    ["些", "一些", "有的", "有些"],
+    ["前面", "前"],
+    ["后面", "后"],
+    ["下面", "下"],
+    ["上面", "上"],
+    ["里面", "里"],
+    ["他", "她", "它"],
+    ["他们", "她们", "它们"],
+    ["做", "做饭"],
+    ["米饭", "饭"],
+    ["分钟", "分"],
+    ["电话", "打电话"],
+  ];
+
+  function getValidSynonyms(targetWord) {
+    const set = new Set([targetWord]);
+    for (const grp of SYNONYM_GROUPS) {
+      if (grp.includes(targetWord)) {
+        grp.forEach((w) => {
+          if (LEXICON[w]) set.add(w);
+        });
+      }
+    }
+    return [...set];
+  }
+
+  function gradeTranslateInput(userInput, targetWord) {
+    const clean = String(userInput || "").trim().replace(/[。！？!?,，.\s]+$/g, "");
+    if (!clean) return { status: "wrong" };
+    const candidates = getValidSynonyms(targetWord);
+
+    // 1. Direct Hanzi match (ignoring spaces)
+    const compact = clean.replace(/\s+/g, "");
+    for (const cand of candidates) {
+      if (compact === cand) return { status: "exact", matched: cand };
+    }
+
+    // 2. Pinyin + tone match against any valid synonym
+    let best = { status: "wrong" };
+    for (const cand of candidates) {
+      const res = gradePinyinAgainstWord(clean, cand);
+      if (res === "exact") return { status: "exact", matched: cand };
+      if (res === "tone_mismatch") best = { status: "tone_mismatch", matched: cand };
+    }
+    return best;
+  }
+
   // -------------------- QUIZ ENGINE --------------------
   function shuffle(arr) {
     const a = [...arr];
@@ -1035,53 +1341,425 @@
     return a;
   }
 
-  function nextQuizQuestion() {
-    quizState.answered = false;
-    const mode = state.quizMode;
+  function recordWordAttempt(word, isCorrect) {
+    if (!word || !LEXICON[word]) return;
+    if (!state.wordStats) state.wordStats = {};
+    const prev = state.wordStats[word] || { seen: 0, correct: 0, wrong: 0, lastAt: 0 };
+    state.wordStats[word] = {
+      seen: prev.seen + 1,
+      correct: prev.correct + (isCorrect ? 1 : 0),
+      wrong: prev.wrong + (isCorrect ? 0 : 1),
+      lastAt: Date.now(),
+    };
+    saveState();
+  }
+
+  function rankWordsBySRS(words) {
+    const stats = state.wordStats || {};
+    const now = Date.now();
+    // Higher score = should be practiced sooner (missed > unseen > oldest) + gentle randomness
+    return [...words]
+      .map((w) => {
+        const s = stats[w];
+        let priority = Math.random() * 18;
+        if (!s) {
+          priority += 40;
+        } else {
+          const hrsSince = Math.min(72, (now - (s.lastAt || 0)) / 3600000);
+          const missRate = s.seen ? (s.wrong / s.seen) * 55 : 0;
+          priority += missRate + hrsSince * 0.6;
+        }
+        return { w, priority };
+      })
+      .sort((a, b) => b.priority - a.priority)
+      .map((x) => x.w);
+  }
+
+  function getQuizWordPool(mode) {
     const qLevel = state.quizLevel || "all";
+    const qStatus = state.quizStatus || "all";
+    const learnedSet = new Set(state.learnedWords || []);
+
+    let pool = [];
+    if (qLevel === "hsk1") {
+      pool = OFFICIAL_HSK1_WORDS.filter((w) => LEXICON[w]);
+    } else if (qLevel === "hsk2") {
+      pool = OFFICIAL_HSK2_WORDS.filter((w) => LEXICON[w]);
+    } else if (qLevel === "slang") {
+      pool = Object.keys(VOCAB_SLANG).filter((w) => LEXICON[w]);
+    } else if (qLevel === "saved") {
+      pool = state.savedWords.filter((w) => LEXICON[w]);
+      if (!pool.length) return { pool: [], emptyReason: "saved" };
+    } else {
+      pool = [
+        ...OFFICIAL_HSK1_WORDS,
+        ...OFFICIAL_HSK2_WORDS,
+        ...Object.keys(VOCAB_SLANG),
+      ].filter((w, i, arr) => LEXICON[w] && arr.indexOf(w) === i);
+    }
+
+    if (qStatus === "known") {
+      pool = pool.filter((w) => learnedSet.has(w));
+      if (!pool.length) return { pool: [], emptyReason: "known" };
+    } else if (qStatus === "unknown") {
+      pool = pool.filter((w) => !learnedSet.has(w));
+      if (!pool.length) return { pool: [], emptyReason: "unknown" };
+    }
+
+    // Writing mode strictly needs pure Hanzi characters (no digits like 666/555)
+    if (mode === "write") {
+      pool = pool.filter((w) => /^[\u4e00-\u9fff]+$/.test(w));
+      if (!pool.length) return { pool: [], emptyReason: "generic" };
+    }
+
+    return { pool, emptyReason: null };
+  }
+
+  function getListenOrFillPoolCount(mode) {
+    const qLevel = state.quizLevel || "all";
+    if (mode === "listen") {
+      const allPosts = ALL_BUILTIN_POSTS;
+      if (qLevel === "hsk1") return allPosts.filter((p) => p.level === "hsk1").length;
+      if (qLevel === "hsk2") return allPosts.filter((p) => p.level === "hsk2").length;
+      if (qLevel === "slang") return allPosts.filter((p) => p.level === "mixed").length;
+      if (qLevel === "saved") return state.savedWords.length ? allPosts.length : 0;
+      return allPosts.length;
+    }
+    let indices = FILL_QUIZ.map((_, i) => i);
+    if (qLevel === "hsk1") indices = indices.filter((i) => FILL_QUIZ[i].level === "HSK 1");
+    else if (qLevel === "hsk2") indices = indices.filter((i) => FILL_QUIZ[i].level === "HSK 2");
+    else if (qLevel === "saved") return state.savedWords.length ? indices.length : 0;
+    return indices.length;
+  }
+
+  function renderQuizHome() {
+    const container = document.getElementById("quizContainer");
+    const tilesHtml = QUIZ_MODES_META.map(
+      (m) => `
+      <button type="button" class="quiz-app-tile" data-pick-quiz="${m.id}">
+        <div class="quiz-app-icon" style="background: ${m.bg}">${m.icon}</div>
+        <div class="quiz-app-name">${escapeHtml(t(m.nameKey))}</div>
+        <div class="quiz-app-desc">${escapeHtml(t(m.descKey))}</div>
+      </button>`
+    ).join("");
+
+    container.innerHTML = `
+      <p class="quiz-home-sub">${escapeHtml(t("quizHomeSub"))}</p>
+      <div class="quiz-app-grid">${tilesHtml}</div>`;
+
+    container.querySelectorAll("[data-pick-quiz]").forEach((tile) => {
+      tile.addEventListener("click", () => {
+        state.quizMode = tile.dataset.pickQuiz;
+        saveState();
+        quizState.screen = "setup";
+        quizState.showHelp = false;
+        renderQuiz();
+      });
+    });
+  }
+
+  function renderQuizSetup() {
+    const container = document.getElementById("quizContainer");
+    const meta = getQuizModeMeta(state.quizMode);
+    const qLevel = state.quizLevel || "all";
+    const qStatus = state.quizStatus || "all";
+    const qRound = Number(state.quizRoundSize) || 0;
+
+    let count = 0;
+    let emptyReason = null;
+    if (meta.isWordMode) {
+      const res = getQuizWordPool(meta.id);
+      count = res.pool.length;
+      emptyReason = res.emptyReason;
+    } else {
+      count = getListenOrFillPoolCount(meta.id);
+      if (count === 0) emptyReason = qLevel === "saved" ? "saved" : "generic";
+    }
+
+    const levelOptions = [
+      { id: "all", label: t("quizLvlAll"), cls: "" },
+      { id: "hsk1", label: "HSK 1", cls: "hsk1" },
+      { id: "hsk2", label: "HSK 2", cls: "hsk2" },
+      { id: "slang", label: t("quizLvlSlang"), cls: "mixed" },
+      { id: "saved", label: t("quizLvlSaved"), cls: "mixed" },
+    ];
+
+    const statusOptions = [
+      { id: "all", label: t("quizStatusAll") },
+      { id: "unknown", label: t("quizStatusUnknown") },
+      { id: "known", label: t("quizStatusKnown") },
+    ];
+
+    const roundOptions = [
+      { val: 0, label: t("quizRoundEndless") },
+      { val: 5, label: t("quizRound5") },
+      { val: 10, label: t("quizRound10") },
+      { val: 20, label: t("quizRound20") },
+    ];
+
+    const readyText =
+      count > 0
+        ? meta.isWordMode
+          ? t("quizWordsReady", count)
+          : t("quizItemsReady", count)
+        : emptyReason === "saved"
+          ? t("quizSavedEmpty")
+          : emptyReason === "known"
+            ? t("quizPoolEmptyKnown")
+            : emptyReason === "unknown"
+              ? t("quizPoolEmptyUnknown")
+              : t("quizPoolEmptyGeneric");
+
+    container.innerHTML = `
+      <div class="quiz-topbar">
+        <button type="button" class="quiz-back-btn" id="quizBackHomeBtn">${escapeHtml(t("quizBackHome"))}</button>
+        <div class="quiz-topbar-title"><span>${meta.icon}</span><span>${escapeHtml(t(meta.nameKey))}</span></div>
+        <span style="width:68px"></span>
+      </div>
+      <div class="quiz-setup-card">
+        <div class="quiz-setup-group">
+          <div class="quiz-setup-label">${escapeHtml(t("quizSetupSetLabel"))}</div>
+          <div class="quiz-setup-pills">
+            ${levelOptions
+              .map(
+                (o) =>
+                  `<button type="button" class="level-pill ${o.cls} ${qLevel === o.id ? "active" : ""}" data-setup-level="${o.id}">${escapeHtml(o.label)}</button>`
+              )
+              .join("")}
+          </div>
+        </div>
+
+        ${
+          meta.isWordMode
+            ? `
+        <div class="quiz-setup-group">
+          <div class="quiz-setup-label">${escapeHtml(t("quizSetupStatusLabel"))}</div>
+          <div class="quiz-setup-pills">
+            ${statusOptions
+              .map(
+                (o) =>
+                  `<button type="button" class="tool-chip ${qStatus === o.id ? "active" : ""}" data-setup-status="${o.id}">${escapeHtml(o.label)}</button>`
+              )
+              .join("")}
+          </div>
+        </div>
+
+        <div class="quiz-setup-group">
+          <div class="quiz-setup-label">${escapeHtml(t("quizSetupRoundLabel"))}</div>
+          <div class="quiz-setup-pills">
+            ${roundOptions
+              .map(
+                (o) =>
+                  `<button type="button" class="tool-chip ${qRound === o.val ? "active" : ""}" data-setup-round="${o.val}">${escapeHtml(o.label)}</button>`
+              )
+              .join("")}
+          </div>
+        </div>`
+            : ""
+        }
+
+        <div class="quiz-setup-footer">
+          <span class="quiz-ready-count ${count === 0 ? "is-empty" : ""}">${escapeHtml(readyText)}</span>
+          <button type="button" class="btn-primary quiz-start-btn" id="quizStartBtn" ${count === 0 ? "disabled" : ""}>${escapeHtml(t("quizStartBtn"))}</button>
+        </div>
+      </div>`;
+
+    document.getElementById("quizBackHomeBtn").addEventListener("click", () => {
+      quizState.screen = "home";
+      renderQuiz();
+    });
+    container.querySelectorAll("[data-setup-level]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.quizLevel = btn.dataset.setupLevel;
+        saveState();
+        renderQuizSetup();
+      });
+    });
+    container.querySelectorAll("[data-setup-status]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.quizStatus = btn.dataset.setupStatus;
+        saveState();
+        renderQuizSetup();
+      });
+    });
+    container.querySelectorAll("[data-setup-round]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.quizRoundSize = Number(btn.dataset.setupRound) || 0;
+        saveState();
+        renderQuizSetup();
+      });
+    });
+    const startBtn = document.getElementById("quizStartBtn");
+    if (startBtn) {
+      startBtn.addEventListener("click", () => {
+        quizState.screen = "play";
+        startQuizSession();
+      });
+    }
+  }
+
+  function startQuizSession() {
+    quizState.screen = "play";
+    quizState.showHelp = false;
+    quizState.score = 0;
+    quizState.total = 0;
+    quizState.answered = false;
+    quizState.roundDone = 0;
+    quizState.roundFirstTryCorrect = 0;
+    quizState.retriedKeys = new Set();
+    quizState.queue = [];
+    quizState.roundTotal = 0;
+    quizState.current = null;
+    quizState.activeWriter = null;
+
+    const mode = state.quizMode;
+    const isWordMode = ["vocab", "pinyin", "translate", "write"].includes(mode);
+    if (isWordMode) {
+      const { pool, emptyReason } = getQuizWordPool(mode);
+      if (!pool.length) {
+        quizState.current = { empty: true, emptyReason };
+        renderQuiz();
+        return;
+      }
+      const ranked = rankWordsBySRS(pool);
+      const roundSize = Number(state.quizRoundSize) || 0;
+      if (roundSize > 0) {
+        quizState.queue = ranked.slice(0, Math.min(roundSize, ranked.length));
+        quizState.roundTotal = quizState.queue.length;
+      } else {
+        quizState.queue = ranked;
+        quizState.roundTotal = 0; // endless
+      }
+    }
+    nextQuizQuestion();
+  }
+
+  function buildWordQuestion(mode, target) {
+    const entry = LEXICON[target];
+    const [pinyin, _en, _es, level] = entry;
+    const meaning = getLexiconMeaning(target);
 
     if (mode === "vocab") {
       const allPool = Object.keys(LEXICON).filter((w) => [1, 2, "slang"].includes(LEXICON[w][3]) && w.length <= 4);
-      let pool = allPool;
-      if (qLevel === "hsk1") {
-        pool = OFFICIAL_HSK1_WORDS.filter((w) => LEXICON[w]);
-      } else if (qLevel === "hsk2") {
-        pool = OFFICIAL_HSK2_WORDS.filter((w) => LEXICON[w]);
-      } else if (qLevel === "saved") {
-        pool = state.savedWords.filter((w) => LEXICON[w]);
-        if (!pool.length) {
-          quizState.current = { empty: true };
-          renderQuiz();
-          return;
-        }
-      }
-      const target = pool[Math.floor(Math.random() * pool.length)];
+      const { pool } = getQuizWordPool("vocab");
       const distractorPool = pool.length >= 4 ? pool : allPool;
       const distractors = shuffle(distractorPool.filter((w) => w !== target)).slice(0, 3);
-      const options = shuffle([target, ...distractors]).map((w) => ({
-        key: w,
-        label: getLexiconMeaning(w),
-      }));
-      quizState.current = {
+      return {
         mode,
-        level: LEXICON[target][3],
+        word: target,
+        level,
         prompt: target,
         speakText: target,
         sub: t("quizVocabSub"),
         answerKey: target,
-        explain: `${target} (${LEXICON[target][0]}) = ${getLexiconMeaning(target)}`,
-        options,
+        explain: `${target} (${pinyin}) = ${meaning}`,
+        options: shuffle([target, ...distractors]).map((w) => ({
+          key: w,
+          label: getLexiconMeaning(w),
+        })),
       };
-    } else if (mode === "listen") {
+    }
+
+    if (mode === "pinyin") {
+      return {
+        mode,
+        word: target,
+        level,
+        prompt: target,
+        speakText: target,
+        sub: t("quizPinyinSub"),
+        pinyin,
+        meaning,
+        explain: `${target} (${pinyin}) = ${meaning}`,
+        nudgeUsed: false,
+      };
+    }
+
+    if (mode === "translate") {
+      const charCount = Array.from(target).length;
+      return {
+        mode,
+        word: target,
+        level,
+        prompt: meaning,
+        speakText: target,
+        sub: t("quizTranslateSub"),
+        charCount,
+        pinyin,
+        meaning,
+        explain: `${target} (${pinyin}) = ${meaning}`,
+        nudgeUsed: false,
+      };
+    }
+
+    // write mode
+    const chars = Array.from(target);
+    return {
+      mode: "write",
+      word: target,
+      chars,
+      charIdx: 0,
+      mistakesTotal: 0,
+      showOutline: false,
+      level,
+      prompt: meaning,
+      speakText: target,
+      sub: t("quizWriteSub"),
+      pinyin,
+      meaning,
+      explain: `${target} (${pinyin}) = ${meaning}`,
+    };
+  }
+
+  function requeueMissedWord(word) {
+    if (!word) return;
+    quizState.retriedKeys.add(word);
+    // Insert 2–3 cards later so it comes back soon for reinforcement
+    const insertAt = Math.min(quizState.queue.length, 2);
+    quizState.queue.splice(insertAt, 0, word);
+  }
+
+  function nextQuizQuestion() {
+    quizState.answered = false;
+    quizState.activeWriter = null;
+    const mode = state.quizMode;
+    const qLevel = state.quizLevel || "all";
+    const isWordMode = ["vocab", "pinyin", "translate", "write"].includes(mode);
+
+    if (isWordMode) {
+      if (quizState.roundTotal > 0 && quizState.queue.length === 0) {
+        quizState.current = { roundComplete: true };
+        renderQuiz();
+        return;
+      }
+      if (quizState.queue.length === 0) {
+        // Endless mode refill
+        const { pool, emptyReason } = getQuizWordPool(mode);
+        if (!pool.length) {
+          quizState.current = { empty: true, emptyReason };
+          renderQuiz();
+          return;
+        }
+        quizState.queue = rankWordsBySRS(pool);
+      }
+      const nextWord = quizState.queue.shift();
+      quizState.current = buildWordQuestion(mode, nextWord);
+      renderQuiz();
+      return;
+    }
+
+    if (mode === "listen") {
       const allPosts = ALL_BUILTIN_POSTS;
       let pool = allPosts;
       if (qLevel === "hsk1") {
         pool = allPosts.filter((p) => p.level === "hsk1");
       } else if (qLevel === "hsk2") {
         pool = allPosts.filter((p) => p.level === "hsk2");
+      } else if (qLevel === "slang") {
+        pool = allPosts.filter((p) => p.level === "mixed");
       } else if (qLevel === "saved") {
         if (!state.savedWords.length) {
-          quizState.current = { empty: true };
+          quizState.current = { empty: true, emptyReason: "saved" };
           renderQuiz();
           return;
         }
@@ -1093,10 +1771,6 @@
       const distractorPool = pool.length >= 4 ? pool : allPosts;
       const distractors = shuffle(distractorPool.filter((p) => p.id !== target.id)).slice(0, 3);
       const rawText = target.tokens.map((tk) => (Array.isArray(tk) ? tk[0] : tk)).join("");
-      const options = shuffle([target, ...distractors]).map((p) => ({
-        key: p.id,
-        label: getPostLocalized(p).meaning,
-      }));
       quizState.current = {
         mode,
         level: target.level,
@@ -1105,7 +1779,10 @@
         sub: t("quizListenSub"),
         answerKey: target.id,
         explain: `${rawText} — ${target.pinyin}`,
-        options,
+        options: shuffle([target, ...distractors]).map((p) => ({
+          key: p.id,
+          label: getPostLocalized(p).meaning,
+        })),
       };
     } else {
       let indices = FILL_QUIZ.map((_, i) => i);
@@ -1115,7 +1792,7 @@
         indices = indices.filter((i) => FILL_QUIZ[i].level === "HSK 2");
       } else if (qLevel === "saved") {
         if (!state.savedWords.length) {
-          quizState.current = { empty: true };
+          quizState.current = { empty: true, emptyReason: "saved" };
           renderQuiz();
           return;
         }
@@ -1144,24 +1821,482 @@
     }
   }
 
+  function renderQuizWordActionsHtml(word) {
+    if (!word || !LEXICON[word]) return "";
+    const isSaved = state.savedWords.includes(word);
+    const isLearned = state.learnedWords.includes(word);
+    return `
+      <div class="quiz-feedback-actions">
+        <button type="button" class="mini-btn" data-speak="${escapeHtml(word)}">${escapeHtml(t("popSpeak"))}</button>
+        <button type="button" class="mini-btn ${isLearned ? "learned" : ""}" id="quizMarkLearnedBtn">${escapeHtml(isLearned ? t("wordGotItDone") : t("wordGotIt"))}</button>
+        <button type="button" class="mini-btn ${isSaved ? "active" : ""}" id="quizMarkSavedBtn">${escapeHtml(isSaved ? t("popSaved") : t("popSave"))}</button>
+      </div>`;
+  }
+
+  function bindQuizFeedbackButtons(word) {
+    const nextBtn = document.getElementById("quizNextBtn");
+    if (nextBtn) nextBtn.addEventListener("click", nextQuizQuestion);
+
+    const learnedBtn = document.getElementById("quizMarkLearnedBtn");
+    if (learnedBtn && word) {
+      learnedBtn.addEventListener("click", () => {
+        toggleLearnedWord(word);
+        const nowLearned = state.learnedWords.includes(word);
+        learnedBtn.textContent = nowLearned ? t("wordGotItDone") : t("wordGotIt");
+        learnedBtn.classList.toggle("learned", nowLearned);
+      });
+    }
+
+    const savedBtn = document.getElementById("quizMarkSavedBtn");
+    if (savedBtn && word) {
+      savedBtn.addEventListener("click", () => {
+        toggleSaveWord(word);
+        const nowSaved = state.savedWords.includes(word);
+        savedBtn.textContent = nowSaved ? t("popSaved") : t("popSave");
+        savedBtn.classList.toggle("active", nowSaved);
+      });
+    }
+  }
+
+  function finalizeQuizResult(q, isCorrect, extraLine) {
+    quizState.answered = true;
+    quizState.total += 1;
+    if (isCorrect) quizState.score += 1;
+
+    let requeued = false;
+    if (q.word) {
+      recordWordAttempt(q.word, isCorrect);
+      const wasRetry = quizState.retriedKeys.has(q.word);
+      if (isCorrect) {
+        if (quizState.roundTotal > 0) {
+          quizState.roundDone += 1;
+          if (!wasRetry) quizState.roundFirstTryCorrect += 1;
+        }
+      } else {
+        requeueMissedWord(q.word);
+        requeued = true;
+      }
+    }
+
+    speakChinese(q.speakText);
+
+    const area = document.getElementById("quizFeedbackArea");
+    if (!area) return;
+    area.innerHTML = `
+      <div class="quiz-feedback">
+        <div>
+          <strong>${escapeHtml(isCorrect ? t("quizCorrect") : t("quizWrong"))}</strong>
+          <div style="margin-top:4px;font-size:13.5px;color:var(--text);">${escapeHtml(q.explain)}</div>
+          ${extraLine ? `<div style="margin-top:3px;font-size:12px;color:var(--text-muted);">${escapeHtml(extraLine)}</div>` : ""}
+          ${requeued ? `<div style="margin-top:3px;font-size:12px;color:var(--primary);font-weight:600;">${escapeHtml(t("quizRequeuedNote"))}</div>` : ""}
+          ${renderQuizWordActionsHtml(q.word)}
+        </div>
+        <button class="btn-primary" id="quizNextBtn">${escapeHtml(t("quizNext"))}</button>
+      </div>`;
+
+    bindQuizFeedbackButtons(q.word);
+    const nextBtn = document.getElementById("quizNextBtn");
+    if (nextBtn) nextBtn.focus();
+  }
+
+  function mountWriteCharacter(q) {
+    const ch = q.chars[q.charIdx];
+    const targetEl = document.getElementById("hanziWriterTarget");
+    if (!targetEl) return;
+    targetEl.innerHTML = "";
+
+    // Update character pills
+    document.querySelectorAll(".write-char-pill").forEach((pill, i) => {
+      pill.classList.toggle("done", i < q.charIdx);
+      pill.classList.toggle("current", i === q.charIdx);
+      pill.textContent = i < q.charIdx ? q.chars[i] : i === q.charIdx ? "?" : "·";
+    });
+
+    const isDark = document.documentElement.getAttribute("data-theme") === "dark";
+    const strokeColor = isDark ? "#f1f5f9" : "#0f172a";
+    const outlineColor = isDark ? "#334155" : "#cbd5e1";
+    const drawingColor = isDark ? "#fb7185" : "#e11d48";
+    const highlightColor = "#22c55e";
+
+    if (typeof HanziWriter !== "undefined") {
+      try {
+        const writer = HanziWriter.create("hanziWriterTarget", ch, {
+          width: 240,
+          height: 240,
+          padding: 16,
+          showCharacter: false,
+          showOutline: q.showOutline,
+          strokeColor,
+          outlineColor,
+          drawingColor,
+          highlightColor,
+          drawingWidth: 18,
+          showHintAfterMisses: 2,
+          highlightOnComplete: true,
+        });
+        quizState.activeWriter = writer;
+
+        const runQuiz = () => {
+          writer.quiz({
+            onMistake: () => {
+              q.mistakesTotal += 1;
+            },
+            onComplete: () => {
+              if (q.charIdx + 1 < q.chars.length) {
+                q.charIdx += 1;
+                setTimeout(() => mountWriteCharacter(q), 420);
+              } else {
+                // Mark all pills done
+                document.querySelectorAll(".write-char-pill").forEach((pill, i) => {
+                  pill.classList.remove("current");
+                  pill.classList.add("done");
+                  pill.textContent = q.chars[i];
+                });
+                const isClean = q.mistakesTotal <= q.chars.length;
+                finalizeQuizResult(q, isClean, t("quizWriteMistakes", q.mistakesTotal));
+              }
+            },
+          });
+        };
+        runQuiz();
+
+        const guideBtn = document.getElementById("writeGuideToggle");
+        if (guideBtn) {
+          guideBtn.onclick = () => {
+            q.showOutline = !q.showOutline;
+            guideBtn.textContent = q.showOutline ? t("quizWriteOutlineOn") : t("quizWriteOutlineOff");
+            guideBtn.classList.toggle("active", q.showOutline);
+            if (q.showOutline) writer.showOutline();
+            else writer.hideOutline();
+          };
+        }
+        const animBtn = document.getElementById("writeAnimateBtn");
+        if (animBtn) {
+          animBtn.onclick = () => {
+            q.mistakesTotal += 1;
+            writer.animateCharacter({ onComplete: runQuiz });
+          };
+        }
+        const resetBtn = document.getElementById("writeResetBtn");
+        if (resetBtn) {
+          resetBtn.onclick = () => {
+            mountWriteCharacter(q);
+          };
+        }
+        return;
+      } catch {
+        // Fall through to offline canvas pad
+      }
+    }
+
+    // Offline fallback: touch/mouse <canvas> self-graded pad
+    targetEl.innerHTML = `<div class="write-offline-reveal" id="offlineRevealGhost" hidden>${escapeHtml(ch)}</div><canvas id="offlineWriteCanvas" width="240" height="240"></canvas>`;
+    const canvas = document.getElementById("offlineWriteCanvas");
+    const ctx = canvas.getContext("2d");
+    ctx.strokeStyle = strokeColor;
+    ctx.lineWidth = 7;
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    let drawing = false;
+    const getPos = (ev) => {
+      const r = canvas.getBoundingClientRect();
+      const pt = ev.touches ? ev.touches[0] : ev;
+      return { x: pt.clientX - r.left, y: pt.clientY - r.top };
+    };
+    const start = (ev) => { ev.preventDefault(); drawing = true; const p = getPos(ev); ctx.beginPath(); ctx.moveTo(p.x, p.y); };
+    const move = (ev) => { if (!drawing) return; ev.preventDefault(); const p = getPos(ev); ctx.lineTo(p.x, p.y); ctx.stroke(); };
+    const end = () => { drawing = false; };
+    canvas.addEventListener("pointerdown", start);
+    canvas.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", end, { once: false });
+
+    const subEl = document.getElementById("writeSubText");
+    if (subEl) subEl.textContent = t("quizWriteOffline");
+    const boxEl = document.getElementById("quizInstructionsBox");
+    if (boxEl) boxEl.hidden = false;
+
+    const controls = document.getElementById("writeControlsRow");
+    if (controls) {
+      controls.innerHTML = `
+        <button type="button" class="btn-secondary" id="offlineClearBtn">${escapeHtml(t("quizWriteReset"))}</button>
+        <button type="button" class="btn-primary" id="offlineRevealBtn">${escapeHtml(t("quizReveal"))}</button>`;
+      document.getElementById("offlineClearBtn").onclick = () => ctx.clearRect(0, 0, 240, 240);
+      document.getElementById("offlineRevealBtn").onclick = () => {
+        const ghost = document.getElementById("offlineRevealGhost");
+        if (ghost) ghost.hidden = false;
+        controls.innerHTML = `
+          <button type="button" class="btn-secondary" id="offlineMissBtn">${escapeHtml(t("quizWriteSelfMiss"))}</button>
+          <button type="button" class="btn-primary" id="offlineGotBtn">${escapeHtml(t("quizWriteSelfGot"))}</button>`;
+        const advance = (ok) => {
+          if (!ok) q.mistakesTotal += 2;
+          if (q.charIdx + 1 < q.chars.length) {
+            q.charIdx += 1;
+            mountWriteCharacter(q);
+          } else {
+            finalizeQuizResult(q, q.mistakesTotal === 0);
+          }
+        };
+        document.getElementById("offlineGotBtn").onclick = () => advance(true);
+        document.getElementById("offlineMissBtn").onclick = () => advance(false);
+      };
+    }
+  }
+
+  function bindPlayTopbarAndHelp() {
+    const backBtn = document.getElementById("quizPlayBackBtn");
+    if (backBtn) {
+      backBtn.addEventListener("click", () => {
+        quizState.screen = "home";
+        renderQuiz();
+      });
+    }
+    const setupBtn = document.getElementById("quizPlaySetupBtn");
+    if (setupBtn) {
+      setupBtn.addEventListener("click", () => {
+        quizState.screen = "setup";
+        renderQuiz();
+      });
+    }
+    const helpBtn = document.getElementById("quizHelpToggleBtn");
+    const helpBox = document.getElementById("quizInstructionsBox");
+    if (helpBtn && helpBox) {
+      helpBtn.addEventListener("click", () => {
+        quizState.showHelp = !quizState.showHelp;
+        helpBox.hidden = !quizState.showHelp;
+        helpBtn.classList.toggle("active", quizState.showHelp);
+      });
+    }
+  }
+
   function renderQuiz() {
+    if (quizState.screen === "home") {
+      renderQuizHome();
+      return;
+    }
+    if (quizState.screen === "setup") {
+      renderQuizSetup();
+      return;
+    }
+
     const q = quizState.current;
     if (!q) {
-      nextQuizQuestion();
+      startQuizSession();
       return;
     }
 
     const container = document.getElementById("quizContainer");
+    const meta = getQuizModeMeta(state.quizMode);
+    const playTopbarHtml = `
+      <div class="quiz-topbar">
+        <button type="button" class="quiz-back-btn" id="quizPlayBackBtn">${escapeHtml(t("quizBackHome"))}</button>
+        <div class="quiz-topbar-title"><span>${meta.icon}</span><span>${escapeHtml(t(meta.nameKey))}</span></div>
+        <button type="button" class="quiz-back-btn" id="quizPlaySetupBtn">${escapeHtml(t("quizEditSetup"))}</button>
+      </div>`;
+
     if (q.empty) {
-      container.innerHTML = `<div class="empty-state"><div style="font-size:28px;margin-bottom:8px;">⭐</div><div>${escapeHtml(t("quizSavedEmpty"))}</div></div>`;
+      const msgKey =
+        q.emptyReason === "saved"
+          ? "quizSavedEmpty"
+          : q.emptyReason === "known"
+            ? "quizPoolEmptyKnown"
+            : q.emptyReason === "unknown"
+              ? "quizPoolEmptyUnknown"
+              : "quizPoolEmptyGeneric";
+      const icon = q.emptyReason === "unknown" ? "🎉" : q.emptyReason === "saved" ? "⭐" : "📚";
+      container.innerHTML = `${playTopbarHtml}<div class="empty-state"><div style="font-size:28px;margin-bottom:8px;">${icon}</div><div>${escapeHtml(t(msgKey))}</div></div>`;
+      bindPlayTopbarAndHelp();
       return;
     }
+
+    if (q.roundComplete) {
+      container.innerHTML = `
+        ${playTopbarHtml}
+        <div class="quiz-card">
+          <div class="quiz-round-summary">
+            <h2>${escapeHtml(t("quizRoundDoneTitle"))}</h2>
+            <p>${escapeHtml(t("quizRoundDoneSub", quizState.roundFirstTryCorrect, quizState.roundTotal))}</p>
+            <button type="button" class="btn-primary" id="quizRestartRoundBtn">${escapeHtml(t("quizPlayAgain"))}</button>
+          </div>
+        </div>`;
+      bindPlayTopbarAndHelp();
+      document.getElementById("quizRestartRoundBtn").addEventListener("click", startQuizSession);
+      return;
+    }
+
+    const roundBarHtml =
+      quizState.roundTotal > 0
+        ? `<div class="quiz-round-bar"><div class="quiz-round-bar-fill" style="width:${Math.round((quizState.roundDone / quizState.roundTotal) * 100)}%"></div></div>`
+        : "";
+    const metaRight =
+      quizState.roundTotal > 0
+        ? `${escapeHtml(t("quizRoundProgress", Math.min(quizState.roundDone + 1, quizState.roundTotal), quizState.roundTotal))} · ${escapeHtml(t("quizScore"))}: ${quizState.score}/${quizState.total}`
+        : `${escapeHtml(t("quizScore"))}: ${quizState.score} / ${quizState.total}`;
+
+    const helpBtnHtml = `<button type="button" class="quiz-help-btn ${quizState.showHelp ? "active" : ""}" id="quizHelpToggleBtn" title="${escapeHtml(t("quizHelpTitle"))}" aria-label="${escapeHtml(t("quizHelpTitle"))}">?</button>`;
+    const instructionsHtml = `<div class="quiz-instructions-box" id="quizInstructionsBox" ${quizState.showHelp ? "" : "hidden"}>${escapeHtml(q.sub)}</div>`;
+
+    // ---- TYPING MODES: Hanzi -> Pinyin & Translate -> 中文 ----
+    if (q.mode === "pinyin" || q.mode === "translate") {
+      const isTranslate = q.mode === "translate";
+      const placeholder = isTranslate ? t("quizTranslatePlaceholder") : t("quizPinyinPlaceholder");
+      container.innerHTML = `
+        ${playTopbarHtml}
+        <div class="quiz-card">
+          <div class="quiz-meta">
+            <span class="quiz-meta-left">${levelBadgeHtml(q.level)} ${helpBtnHtml}</span>
+            <span>${metaRight}</span>
+          </div>
+          ${roundBarHtml}
+          ${instructionsHtml}
+          <div class="quiz-prompt ${isTranslate ? "prompt-meaning" : ""}">${escapeHtml(q.prompt)}</div>
+          <div class="quiz-hint-badges">
+            ${isTranslate ? `<span class="level-tag mixed">${escapeHtml(t("quizCharCountHint", q.charCount))}</span>` : `<button type="button" class="mini-btn" id="quizPromptSpeakBtn">🔊 ${escapeHtml(t("listenBtn"))}</button>`}
+          </div>
+          <form class="quiz-type-form" id="quizTypeForm" autocomplete="off">
+            <input type="text" id="quizTypeInput" class="quiz-type-input" placeholder="${escapeHtml(placeholder)}" autocapitalize="none" autocorrect="off" spellcheck="false" />
+            <div class="quiz-live-preview" id="quizLivePreview"></div>
+            <div class="quiz-nudge-banner" id="quizNudgeBanner" hidden></div>
+            <button type="submit" class="btn-primary quiz-submit-btn" id="quizCheckBtn">${escapeHtml(t("quizCheck"))}</button>
+            <div class="quiz-subtle-action">
+              <button type="button" class="btn-ghost-link" id="quizRevealBtn">${escapeHtml(t("quizRevealSubtle"))}</button>
+            </div>
+          </form>
+          <div id="quizFeedbackArea"></div>
+        </div>`;
+
+      bindPlayTopbarAndHelp();
+      const speakPromptBtn = document.getElementById("quizPromptSpeakBtn");
+      if (speakPromptBtn) speakPromptBtn.addEventListener("click", () => speakChinese(q.speakText, speakPromptBtn));
+
+      const input = document.getElementById("quizTypeInput");
+      const preview = document.getElementById("quizLivePreview");
+      const nudgeEl = document.getElementById("quizNudgeBanner");
+      const checkBtn = document.getElementById("quizCheckBtn");
+      const revealBtn = document.getElementById("quizRevealBtn");
+
+      input.focus();
+      input.addEventListener("input", () => {
+        const val = input.value.trim();
+        input.classList.remove("input-nudge");
+        if (!val || /[\u4e00-\u9fff]/.test(val)) {
+          preview.innerHTML = "";
+          return;
+        }
+        const formatted = numberedPinyinToDisplay(val);
+        preview.innerHTML = `<small>${escapeHtml(t("quizLivePreview"))}</small>${escapeHtml(formatted)}`;
+      });
+
+      const finishTyping = (isCorrect) => {
+        input.disabled = true;
+        checkBtn.disabled = true;
+        revealBtn.disabled = true;
+        nudgeEl.hidden = true;
+        input.classList.remove("input-nudge");
+        input.classList.add(isCorrect ? "input-correct" : "input-wrong");
+        finalizeQuizResult(q, isCorrect);
+      };
+
+      revealBtn.addEventListener("click", () => {
+        if (quizState.answered) return;
+        finishTyping(false);
+      });
+
+      document.getElementById("quizTypeForm").addEventListener("submit", (e) => {
+        e.preventDefault();
+        if (quizState.answered) {
+          nextQuizQuestion();
+          return;
+        }
+        const val = input.value.trim();
+        if (!val) return;
+
+        const status =
+          q.mode === "pinyin"
+            ? gradePinyinAgainstWord(val, q.word)
+            : gradeTranslateInput(val, q.word).status;
+
+        if (status === "exact") {
+          finishTyping(true);
+        } else if (status === "tone_mismatch" && !q.nudgeUsed) {
+          q.nudgeUsed = true;
+          nudgeEl.textContent = t("quizToneNudge");
+          nudgeEl.hidden = false;
+          input.classList.add("input-nudge");
+          input.select();
+        } else {
+          finishTyping(false);
+        }
+      });
+      return;
+    }
+
+    // ---- WRITING MODE: Hanzi Writer Stroke Quiz ----
+    if (q.mode === "write") {
+      container.innerHTML = `
+        ${playTopbarHtml}
+        <div class="quiz-card">
+          <div class="quiz-meta">
+            <span class="quiz-meta-left">${levelBadgeHtml(q.level)} ${helpBtnHtml}</span>
+            <span>${metaRight}</span>
+          </div>
+          ${roundBarHtml}
+          <div class="quiz-instructions-box" id="quizInstructionsBox" ${quizState.showHelp ? "" : "hidden"}><span id="writeSubText">${escapeHtml(q.sub)}</span></div>
+          <div class="quiz-prompt prompt-meaning">${escapeHtml(q.prompt)}</div>
+          <div class="quiz-hint-badges">
+            <span class="level-tag mixed">${escapeHtml(q.pinyin)}</span>
+            <button type="button" class="mini-btn" id="quizWriteSpeakBtn">🔊 ${escapeHtml(t("listenBtn"))}</button>
+          </div>
+          <div class="write-stage">
+            <div class="write-chars-track">
+              ${q.chars.map((_, i) => `<span class="write-char-pill ${i === 0 ? "current" : ""}">${i === 0 ? "?" : "·"}</span>`).join("")}
+            </div>
+            <div class="hanzi-grid-box">
+              <div id="hanziWriterTarget"></div>
+            </div>
+            <div class="write-controls" id="writeControlsRow">
+              <button type="button" class="tool-chip ${q.showOutline ? "active" : ""}" id="writeGuideToggle">${escapeHtml(q.showOutline ? t("quizWriteOutlineOn") : t("quizWriteOutlineOff"))}</button>
+              <button type="button" class="tool-chip" id="writeAnimateBtn">${escapeHtml(t("quizWriteAnimate"))}</button>
+              <button type="button" class="tool-chip" id="writeResetBtn">${escapeHtml(t("quizWriteReset"))}</button>
+            </div>
+            <div class="quiz-subtle-action">
+              <button type="button" class="btn-ghost-link" id="writeSkipBtn">${escapeHtml(t("quizSkipSubtle"))}</button>
+            </div>
+          </div>
+          <div id="quizFeedbackArea"></div>
+        </div>`;
+
+      bindPlayTopbarAndHelp();
+      const speakBtn = document.getElementById("quizWriteSpeakBtn");
+      if (speakBtn) speakBtn.addEventListener("click", () => speakChinese(q.speakText, speakBtn));
+
+      const skipBtn = document.getElementById("writeSkipBtn");
+      if (skipBtn) {
+        skipBtn.addEventListener("click", () => {
+          if (quizState.answered) return;
+          document.querySelectorAll(".write-char-pill").forEach((pill, i) => {
+            pill.classList.remove("current");
+            pill.classList.add("done");
+            pill.textContent = q.chars[i];
+          });
+          if (quizState.activeWriter) quizState.activeWriter.showCharacter();
+          finalizeQuizResult(q, false);
+        });
+      }
+
+      mountWriteCharacter(q);
+      return;
+    }
+
+    // ---- MULTIPLE CHOICE MODES: Vocab Match, Listening, Fill Blank ----
     container.innerHTML = `
+      ${playTopbarHtml}
       <div class="quiz-card">
         <div class="quiz-meta">
-          <span>${levelBadgeHtml(q.level)}</span>
-          <span>${escapeHtml(t("quizScore"))}: ${quizState.score} / ${quizState.total}</span>
+          <span class="quiz-meta-left">${levelBadgeHtml(q.level)} ${helpBtnHtml}</span>
+          <span>${metaRight}</span>
         </div>
+        ${roundBarHtml}
+        ${instructionsHtml}
         <div class="quiz-prompt">
           ${
             q.mode === "listen"
@@ -1169,7 +2304,6 @@
               : escapeHtml(q.prompt)
           }
         </div>
-        <div class="quiz-sub">${escapeHtml(q.sub)}</div>
         <div class="quiz-options">
           ${q.options
             .map(
@@ -1183,6 +2317,7 @@
         <div id="quizFeedbackArea"></div>
       </div>`;
 
+    bindPlayTopbarAndHelp();
     const listenBtn = document.getElementById("quizListenBtn");
     if (listenBtn) {
       listenBtn.addEventListener("click", () => speakChinese(q.speakText, listenBtn));
@@ -1191,11 +2326,8 @@
     container.querySelectorAll("[data-quiz-choice]").forEach((btn) => {
       btn.addEventListener("click", () => {
         if (quizState.answered) return;
-        quizState.answered = true;
-        quizState.total += 1;
         const chosen = btn.dataset.quizChoice;
         const isCorrect = chosen === q.answerKey;
-        if (isCorrect) quizState.score += 1;
 
         container.querySelectorAll("[data-quiz-choice]").forEach((b) => {
           b.disabled = true;
@@ -1203,18 +2335,7 @@
           else if (b === btn && !isCorrect) b.classList.add("wrong");
         });
 
-        speakChinese(q.speakText);
-
-        document.getElementById("quizFeedbackArea").innerHTML = `
-          <div class="quiz-feedback">
-            <div>
-              <strong>${escapeHtml(isCorrect ? t("quizCorrect") : t("quizWrong"))}</strong>
-              <div style="margin-top:4px;font-size:13px;color:var(--text-muted);">${escapeHtml(q.explain)}</div>
-            </div>
-            <button class="btn-primary" id="quizNextBtn">${escapeHtml(t("quizNext"))}</button>
-          </div>`;
-
-        document.getElementById("quizNextBtn").addEventListener("click", nextQuizQuestion);
+        finalizeQuizResult(q, isCorrect);
       });
     });
   }
@@ -1408,8 +2529,12 @@
     if (state.view === "wordbook") renderWordbook();
     if (state.view === "slang") renderSlangFull();
     if (state.view === "grammar") renderGrammarFull();
-    if (state.view === "quiz") nextQuizQuestion();
-    else quizState.current = null; // regenerate quiz in new language when opened
+    if (state.view === "quiz") {
+      if (quizState.screen === "play") startQuizSession();
+      else renderQuiz();
+    } else {
+      quizState.current = null;
+    }
     closeWordPopover();
     if (announce) showToast(t("toastLangSwitched"));
   }
@@ -1461,8 +2586,8 @@
     });
     if (viewName === "wordbook") renderWordbook();
     if (viewName === "quiz") {
-      if (!quizState.current) nextQuizQuestion();
-      else renderQuiz();
+      quizState.screen = "home";
+      renderQuiz();
     }
     if (viewName === "slang") renderSlangFull();
     if (viewName === "grammar") renderGrammarFull();
@@ -1682,30 +2807,19 @@
       renderWordbook();
     });
 
-    // Quiz mode & level tabs
-    document.getElementById("quizModeTabs").addEventListener("click", (e) => {
-      const btn = e.target.closest("[data-qmode]");
-      if (!btn) return;
-      state.quizMode = btn.dataset.qmode;
-      document.querySelectorAll("#quizModeTabs .cat-tab").forEach((el) => {
-        el.classList.toggle("active", el.dataset.qmode === state.quizMode);
-      });
-      nextQuizQuestion();
-    });
-    const quizLevelTabs = document.getElementById("quizLevelTabs");
-    if (quizLevelTabs) {
-      quizLevelTabs.querySelectorAll("[data-qlevel]").forEach((el) => {
-        el.classList.toggle("active", el.dataset.qlevel === (state.quizLevel || "all"));
-      });
-      quizLevelTabs.addEventListener("click", (e) => {
-        const btn = e.target.closest("[data-qlevel]");
-        if (!btn) return;
-        state.quizLevel = btn.dataset.qlevel;
+    // Wordbook -> Quiz quick practice redirect (opens Quiz app launcher with set pre-selected)
+    const wbPracticeBtn = document.getElementById("wbPracticeBtn");
+    if (wbPracticeBtn) {
+      wbPracticeBtn.addEventListener("click", () => {
+        const levelMap = { saved: "saved", hsk1: "hsk1", hsk2: "hsk2", slang: "slang", extras: "all" };
+        state.quizLevel = levelMap[state.wbTab] || "all";
+        if (state.wbSort === "known" || state.wbSort === "unknown") {
+          state.quizStatus = state.wbSort;
+        }
         saveState();
-        quizLevelTabs.querySelectorAll("[data-qlevel]").forEach((el) => {
-          el.classList.toggle("active", el.dataset.qlevel === state.quizLevel);
-        });
-        nextQuizQuestion();
+        quizState.current = null;
+        quizState.screen = "home";
+        switchView("quiz");
       });
     }
 
