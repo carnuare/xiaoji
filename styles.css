@@ -309,6 +309,157 @@ button, input, textarea, select {
   border-color: var(--primary);
 }
 
+.sync-trigger-row {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--border);
+}
+.sync-trigger-btn {
+  width: 100%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: border-color 0.15s, color 0.15s, background 0.15s;
+}
+.sync-trigger-btn:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-soft);
+}
+
+/* Sync & Backup Modal */
+.sync-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.55);
+  backdrop-filter: blur(3px);
+  z-index: 120;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+}
+.sync-modal {
+  width: min(460px, 100%);
+  max-height: calc(100dvh - 32px);
+  overflow-y: auto;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 18px;
+  padding: 18px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.sync-modal-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+}
+.sync-modal-head h2 {
+  font-size: 17px;
+  font-weight: 800;
+  margin: 0;
+}
+.sync-modal-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin: 3px 0 0;
+}
+.sync-summary-bar {
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 11px;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+}
+.sync-section {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border);
+}
+.sync-section-title {
+  font-size: 12.5px;
+  font-weight: 800;
+  text-transform: uppercase;
+  letter-spacing: 0.02em;
+  color: var(--text);
+}
+.sync-btn-row {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.sync-action-btn {
+  width: 100%;
+  padding: 9px 12px;
+  font-size: 13px;
+}
+.sync-code-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.sync-code-hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--hsk1-fg);
+}
+.sync-textarea {
+  width: 100%;
+  border: 1px solid var(--border);
+  background: var(--surface-soft);
+  color: var(--text);
+  border-radius: 10px;
+  padding: 9px 11px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  resize: vertical;
+  outline: none;
+}
+.sync-textarea:focus {
+  border-color: var(--primary);
+  background: var(--surface);
+}
+.sync-textarea-sm {
+  font-size: 11px;
+  resize: none;
+}
+.sync-import-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.sync-mode-pills {
+  display: inline-flex;
+  gap: 6px;
+}
+.sync-mode-note {
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.sync-import-submit {
+  width: 100%;
+  padding: 10px 16px;
+  font-size: 14px;
+}
+
 .tone-legend {
   display: flex;
   justify-content: space-between;

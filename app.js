@@ -2243,8 +2243,9 @@
           <div class="quiz-instructions-box" id="quizInstructionsBox" ${quizState.showHelp ? "" : "hidden"}><span id="writeSubText">${escapeHtml(q.sub)}</span></div>
           <div class="quiz-prompt prompt-meaning">${escapeHtml(q.prompt)}</div>
           <div class="quiz-hint-badges">
-            <span class="level-tag mixed">${escapeHtml(q.pinyin)}</span>
             <button type="button" class="mini-btn" id="quizWriteSpeakBtn">🔊 ${escapeHtml(t("listenBtn"))}</button>
+            <button type="button" class="mini-btn" id="quizWritePinyinBtn">${escapeHtml(t("quizWriteShowPinyin"))}</button>
+            <span class="level-tag mixed" id="quizWritePinyinBadge" hidden>${escapeHtml(q.pinyin)}</span>
           </div>
           <div class="write-stage">
             <div class="write-chars-track">
@@ -2268,6 +2269,14 @@
       bindPlayTopbarAndHelp();
       const speakBtn = document.getElementById("quizWriteSpeakBtn");
       if (speakBtn) speakBtn.addEventListener("click", () => speakChinese(q.speakText, speakBtn));
+      const pinyinBtn = document.getElementById("quizWritePinyinBtn");
+      const pinyinBadge = document.getElementById("quizWritePinyinBadge");
+      if (pinyinBtn && pinyinBadge) {
+        pinyinBtn.addEventListener("click", () => {
+          pinyinBtn.hidden = true;
+          pinyinBadge.hidden = false;
+        });
+      }
 
       const skipBtn = document.getElementById("writeSkipBtn");
       if (skipBtn) {
@@ -2594,6 +2603,205 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
+  // -------------------- PROGRESS SYNC & BACKUP --------------------
+  let syncImportMode = "merge"; // "merge" | "replace"
+
+  function buildSyncPayload() {
+    return {
+      app: "xiaoji",
+      v: 1,
+      exportedAt: new Date().toISOString(),
+      data: {
+        learnedWords: Array.isArray(state.learnedWords) ? state.learnedWords : [],
+        savedWords: Array.isArray(state.savedWords) ? state.savedWords : [],
+        likedPosts: Array.isArray(state.likedPosts) ? state.likedPosts : [],
+        bookmarkedPosts: Array.isArray(state.bookmarkedPosts) ? state.bookmarkedPosts : [],
+        understoodPosts: Array.isArray(state.understoodPosts) ? state.understoodPosts : [],
+        votedPolls: state.votedPolls && typeof state.votedPolls === "object" ? state.votedPolls : {},
+        userPosts: Array.isArray(state.userPosts) ? state.userPosts : [],
+        userReplies: state.userReplies && typeof state.userReplies === "object" ? state.userReplies : {},
+        interactionsCount: Number(state.interactionsCount) || 0,
+        wordStats: state.wordStats && typeof state.wordStats === "object" ? state.wordStats : {},
+        uiLang: state.uiLang,
+        showRuby: !!state.showRuby,
+        toneColors: !!state.toneColors,
+        slowAudio: !!state.slowAudio,
+        darkMode: !!state.darkMode,
+        hideUnderstood: !!state.hideUnderstood,
+        quizLevel: state.quizLevel || "all",
+        quizStatus: state.quizStatus || "all",
+        quizRoundSize: Number(state.quizRoundSize) || 0,
+      },
+    };
+  }
+
+  function encodeSyncCode(payload) {
+    const json = JSON.stringify(payload);
+    const bytes = new TextEncoder().encode(json);
+    let bin = "";
+    for (let i = 0; i < bytes.length; i++) {
+      bin += String.fromCharCode(bytes[i]);
+    }
+    return "XJ1:" + btoa(bin);
+  }
+
+  function decodeSyncInput(raw) {
+    const trimmed = String(raw || "").trim();
+    if (!trimmed) throw new Error("empty");
+    let parsed;
+    if (trimmed.startsWith("{")) {
+      parsed = JSON.parse(trimmed);
+    } else {
+      const b64 = (trimmed.startsWith("XJ1:") ? trimmed.slice(4) : trimmed).replace(/\s+/g, "");
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const json = new TextDecoder().decode(bytes);
+      parsed = JSON.parse(json);
+    }
+    if (!parsed || typeof parsed !== "object") throw new Error("invalid");
+    const data = parsed.app === "xiaoji" && parsed.data && typeof parsed.data === "object"
+      ? parsed.data
+      : parsed;
+    const validKeys = ["learnedWords", "savedWords", "understoodPosts", "wordStats", "likedPosts", "bookmarkedPosts", "userPosts"];
+    if (!validKeys.some((k) => k in data)) throw new Error("invalid");
+    return data;
+  }
+
+  function uniqueStrings(list) {
+    const out = [];
+    const seen = new Set();
+    for (const item of list || []) {
+      if (typeof item === "string" && !seen.has(item)) {
+        seen.add(item);
+        out.push(item);
+      }
+    }
+    return out;
+  }
+
+  function mergeById(existing, incoming) {
+    const out = [];
+    const seen = new Set();
+    for (const item of [...(existing || []), ...(incoming || [])]) {
+      if (!item || typeof item !== "object") continue;
+      const key = item.id || JSON.stringify(item);
+      if (!seen.has(key)) {
+        seen.add(key);
+        out.push(item);
+      }
+    }
+    return out;
+  }
+
+  function applyImportedProgress(incoming, mode) {
+    if (mode === "replace") {
+      state.learnedWords = uniqueStrings(incoming.learnedWords);
+      state.savedWords = uniqueStrings(incoming.savedWords);
+      state.likedPosts = uniqueStrings(incoming.likedPosts);
+      state.bookmarkedPosts = uniqueStrings(incoming.bookmarkedPosts);
+      state.understoodPosts = uniqueStrings(incoming.understoodPosts);
+      state.votedPolls = incoming.votedPolls && typeof incoming.votedPolls === "object" ? { ...incoming.votedPolls } : {};
+      state.userPosts = Array.isArray(incoming.userPosts) ? incoming.userPosts : [];
+      state.userReplies = incoming.userReplies && typeof incoming.userReplies === "object" ? { ...incoming.userReplies } : {};
+      state.interactionsCount = Number(incoming.interactionsCount) || 0;
+      state.wordStats = incoming.wordStats && typeof incoming.wordStats === "object" ? { ...incoming.wordStats } : {};
+      if (incoming.uiLang) state.uiLang = normalizeLang(incoming.uiLang);
+      if (typeof incoming.showRuby === "boolean") state.showRuby = incoming.showRuby;
+      if (typeof incoming.toneColors === "boolean") state.toneColors = incoming.toneColors;
+      if (typeof incoming.slowAudio === "boolean") state.slowAudio = incoming.slowAudio;
+      if (typeof incoming.darkMode === "boolean") state.darkMode = incoming.darkMode;
+      if (typeof incoming.hideUnderstood === "boolean") state.hideUnderstood = incoming.hideUnderstood;
+      if (incoming.quizLevel) state.quizLevel = incoming.quizLevel;
+      if (incoming.quizStatus) state.quizStatus = incoming.quizStatus;
+      if (typeof incoming.quizRoundSize === "number") state.quizRoundSize = incoming.quizRoundSize;
+    } else {
+      state.learnedWords = uniqueStrings([...(state.learnedWords || []), ...(incoming.learnedWords || [])]);
+      state.savedWords = uniqueStrings([...(state.savedWords || []), ...(incoming.savedWords || [])]);
+      state.likedPosts = uniqueStrings([...(state.likedPosts || []), ...(incoming.likedPosts || [])]);
+      state.bookmarkedPosts = uniqueStrings([...(state.bookmarkedPosts || []), ...(incoming.bookmarkedPosts || [])]);
+      state.understoodPosts = uniqueStrings([...(state.understoodPosts || []), ...(incoming.understoodPosts || [])]);
+      state.votedPolls = { ...(state.votedPolls || {}), ...(incoming.votedPolls || {}) };
+      state.userPosts = mergeById(state.userPosts, incoming.userPosts);
+      const mergedReplies = { ...(state.userReplies || {}) };
+      if (incoming.userReplies && typeof incoming.userReplies === "object") {
+        for (const [pid, list] of Object.entries(incoming.userReplies)) {
+          mergedReplies[pid] = mergeById(mergedReplies[pid], list);
+        }
+      }
+      state.userReplies = mergedReplies;
+      state.interactionsCount = Math.max(Number(state.interactionsCount) || 0, Number(incoming.interactionsCount) || 0);
+      const mergedStats = { ...(state.wordStats || {}) };
+      if (incoming.wordStats && typeof incoming.wordStats === "object") {
+        for (const [w, s] of Object.entries(incoming.wordStats)) {
+          if (!s || typeof s !== "object") continue;
+          const prev = mergedStats[w];
+          if (!prev) {
+            mergedStats[w] = {
+              seen: Number(s.seen) || 0,
+              correct: Number(s.correct) || 0,
+              wrong: Number(s.wrong) || 0,
+              lastAt: Number(s.lastAt) || 0,
+            };
+          } else {
+            mergedStats[w] = {
+              seen: Math.max(Number(prev.seen) || 0, Number(s.seen) || 0),
+              correct: Math.max(Number(prev.correct) || 0, Number(s.correct) || 0),
+              wrong: Math.max(Number(prev.wrong) || 0, Number(s.wrong) || 0),
+              lastAt: Math.max(Number(prev.lastAt) || 0, Number(s.lastAt) || 0),
+            };
+          }
+        }
+      }
+      state.wordStats = mergedStats;
+    }
+
+    saveState();
+    applyPreferences();
+    applyStaticI18n();
+    updateStats();
+    renderRightSidebar();
+    renderFeed();
+    if (state.view === "wordbook") renderWordbook();
+    if (state.view === "quiz") renderQuiz();
+  }
+
+  function updateSyncModalUI() {
+    const summaryEl = document.getElementById("syncSummaryBar");
+    if (summaryEl) {
+      summaryEl.textContent = t(
+        "syncSummary",
+        (state.learnedWords || []).length,
+        (state.savedWords || []).length,
+        (state.understoodPosts || []).length
+      );
+    }
+    document.querySelectorAll("#syncModeGroup [data-sync-mode]").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.syncMode === syncImportMode);
+    });
+    const noteEl = document.getElementById("syncModeNote");
+    if (noteEl) {
+      noteEl.textContent = syncImportMode === "merge" ? t("syncModeMergeNote") : t("syncModeReplaceNote");
+    }
+  }
+
+  function openSyncModal() {
+    document.body.classList.remove("mobile-controls-open");
+    closeWordPopover();
+    const backdrop = document.getElementById("syncModalBackdrop");
+    const codeBox = document.getElementById("syncCodeBox");
+    const importInput = document.getElementById("syncImportInput");
+    if (codeBox) codeBox.hidden = true;
+    if (importInput) importInput.value = "";
+    updateSyncModalUI();
+    if (backdrop) backdrop.hidden = false;
+  }
+
+  function closeSyncModal() {
+    const backdrop = document.getElementById("syncModalBackdrop");
+    if (backdrop) backdrop.hidden = true;
+  }
+
   // -------------------- EVENT BINDINGS --------------------
   function bindEvents() {
     // Nav switching
@@ -2669,6 +2877,131 @@
     const closeMobileControls = () => document.body.classList.remove("mobile-controls-open");
     document.getElementById("closeMobileControlsBtn").addEventListener("click", closeMobileControls);
     document.getElementById("mobileDrawerBackdrop").addEventListener("click", closeMobileControls);
+
+    // Sync & Backup Modal
+    const openSyncBtn = document.getElementById("openSyncModalBtn");
+    const closeSyncBtn = document.getElementById("closeSyncModalBtn");
+    const syncBackdrop = document.getElementById("syncModalBackdrop");
+    if (openSyncBtn) openSyncBtn.addEventListener("click", openSyncModal);
+    if (closeSyncBtn) closeSyncBtn.addEventListener("click", closeSyncModal);
+    if (syncBackdrop) {
+      syncBackdrop.addEventListener("click", (e) => {
+        if (e.target === syncBackdrop) closeSyncModal();
+      });
+    }
+
+    const syncCopyBtn = document.getElementById("syncCopyCodeBtn");
+    if (syncCopyBtn) {
+      syncCopyBtn.addEventListener("click", () => {
+        const code = encodeSyncCode(buildSyncPayload());
+        const codeBox = document.getElementById("syncCodeBox");
+        const preview = document.getElementById("syncExportPreview");
+        const hintEl = codeBox ? codeBox.querySelector(".sync-code-hint") : null;
+        if (preview) preview.value = code;
+        if (codeBox) codeBox.hidden = false;
+
+        const finishCopy = (ok) => {
+          if (hintEl) hintEl.textContent = ok ? t("syncCodeCopiedHint") : t("syncCodeManualHint");
+          if (ok) showToast(t("toastSyncCopied"));
+          else if (preview) {
+            preview.focus();
+            preview.select();
+          }
+        };
+
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(code).then(
+            () => finishCopy(true),
+            () => {
+              let ok = false;
+              if (preview) {
+                preview.focus();
+                preview.select();
+                try { ok = document.execCommand("copy"); } catch { ok = false; }
+              }
+              finishCopy(ok);
+            }
+          );
+        } else {
+          let ok = false;
+          if (preview) {
+            preview.focus();
+            preview.select();
+            try { ok = document.execCommand("copy"); } catch { ok = false; }
+          }
+          finishCopy(ok);
+        }
+      });
+    }
+
+    const syncDownloadBtn = document.getElementById("syncDownloadJsonBtn");
+    if (syncDownloadBtn) {
+      syncDownloadBtn.addEventListener("click", () => {
+        const payload = buildSyncPayload();
+        const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        const dateStr = new Date().toISOString().slice(0, 10);
+        a.href = url;
+        a.download = `xiaoji-progress-${dateStr}.json`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+        showToast(t("toastSyncDownloaded"));
+      });
+    }
+
+    const syncUploadBtn = document.getElementById("syncUploadJsonBtn");
+    const syncFileInput = document.getElementById("syncFileInput");
+    if (syncUploadBtn && syncFileInput) {
+      syncUploadBtn.addEventListener("click", () => {
+        syncFileInput.value = "";
+        syncFileInput.click();
+      });
+      syncFileInput.addEventListener("change", () => {
+        const file = syncFileInput.files && syncFileInput.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          const inputEl = document.getElementById("syncImportInput");
+          if (inputEl) inputEl.value = String(reader.result || "").trim();
+          showToast(t("toastSyncFileLoaded"));
+        };
+        reader.readAsText(file);
+      });
+    }
+
+    const syncModeGroup = document.getElementById("syncModeGroup");
+    if (syncModeGroup) {
+      syncModeGroup.addEventListener("click", (e) => {
+        const btn = e.target.closest("[data-sync-mode]");
+        if (!btn) return;
+        syncImportMode = btn.dataset.syncMode;
+        updateSyncModalUI();
+      });
+    }
+
+    const syncImportBtn = document.getElementById("syncImportBtn");
+    if (syncImportBtn) {
+      syncImportBtn.addEventListener("click", () => {
+        const inputEl = document.getElementById("syncImportInput");
+        const raw = inputEl ? inputEl.value.trim() : "";
+        if (!raw) {
+          showToast(t("toastSyncEmpty"));
+          return;
+        }
+        try {
+          const incoming = decodeSyncInput(raw);
+          applyImportedProgress(incoming, syncImportMode);
+          closeSyncModal();
+          const toastKey = syncImportMode === "merge" ? "toastSyncMerged" : "toastSyncReplaced";
+          showToast(t(toastKey, (state.learnedWords || []).length, (state.savedWords || []).length));
+        } catch {
+          showToast(t("toastSyncInvalid"));
+        }
+      });
+    }
 
     document.getElementById("mobileFiltersToggle").addEventListener("click", () => {
       state.mobileFiltersCollapsed = !state.mobileFiltersCollapsed;
@@ -2765,10 +3098,11 @@
       });
     }
 
-    // Escape key closes word popover or mobile drawer
+    // Escape key closes word popover, sync modal, or mobile drawer
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape") {
         closeWordPopover();
+        closeSyncModal();
         document.body.classList.remove("mobile-controls-open");
       }
     });
