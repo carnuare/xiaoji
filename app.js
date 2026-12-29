@@ -2645,20 +2645,39 @@
     return "XJ1:" + btoa(bin);
   }
 
+  function decodeBase64Json(rawB64) {
+    let b64 = String(rawB64 || "").replace(/\s+/g, "").replace(/-/g, "+").replace(/_/g, "/");
+    while (b64.length % 4 !== 0) b64 += "=";
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    const json = new TextDecoder().decode(bytes);
+    return JSON.parse(json);
+  }
+
   function decodeSyncInput(raw) {
-    const trimmed = String(raw || "").trim();
-    if (!trimmed) throw new Error("empty");
-    let parsed;
-    if (trimmed.startsWith("{")) {
-      parsed = JSON.parse(trimmed);
+    // Remove invisible zero-width / bidi / BOM characters often added by iOS Messages, WhatsApp, Notes
+    const cleaned = String(raw || "")
+      .replace(/[\u200B-\u200F\u202A-\u202E\u2060\uFEFF\u00AD]/g, "")
+      .trim();
+    if (!cleaned) throw new Error("empty");
+
+    let parsed = null;
+    const singleTokenMatch = cleaned.match(/XJ1\s*:\s*([A-Za-z0-9+/=_\-]+)/i);
+    const multiLineMatch = cleaned.match(/XJ1\s*:\s*([A-Za-z0-9+/=_\-\s]+)/i);
+
+    if (singleTokenMatch) {
+      try {
+        parsed = decodeBase64Json(singleTokenMatch[1]);
+      } catch {
+        if (multiLineMatch) parsed = decodeBase64Json(multiLineMatch[1]);
+      }
+    } else if (cleaned.startsWith("{")) {
+      parsed = JSON.parse(cleaned);
     } else {
-      const b64 = (trimmed.startsWith("XJ1:") ? trimmed.slice(4) : trimmed).replace(/\s+/g, "");
-      const bin = atob(b64);
-      const bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-      const json = new TextDecoder().decode(bytes);
-      parsed = JSON.parse(json);
+      parsed = decodeBase64Json(cleaned);
     }
+
     if (!parsed || typeof parsed !== "object") throw new Error("invalid");
     const data = parsed.app === "xiaoji" && parsed.data && typeof parsed.data === "object"
       ? parsed.data
@@ -2991,15 +3010,17 @@
           showToast(t("toastSyncEmpty"));
           return;
         }
+        let incoming;
         try {
-          const incoming = decodeSyncInput(raw);
-          applyImportedProgress(incoming, syncImportMode);
-          closeSyncModal();
-          const toastKey = syncImportMode === "merge" ? "toastSyncMerged" : "toastSyncReplaced";
-          showToast(t(toastKey, (state.learnedWords || []).length, (state.savedWords || []).length));
+          incoming = decodeSyncInput(raw);
         } catch {
           showToast(t("toastSyncInvalid"));
+          return;
         }
+        applyImportedProgress(incoming, syncImportMode);
+        closeSyncModal();
+        const toastKey = syncImportMode === "merge" ? "toastSyncMerged" : "toastSyncReplaced";
+        showToast(t(toastKey, (state.learnedWords || []).length, (state.savedWords || []).length));
       });
     }
 

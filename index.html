@@ -373,13 +373,13 @@
         </div>
         <div class="sync-code-box" id="syncCodeBox" hidden>
           <div class="sync-code-hint" data-i18n="syncCodeCopiedHint">Code copied! Paste it on your other device (AirDrop, Notes, Messages…):</div>
-          <textarea id="syncExportPreview" class="sync-textarea sync-textarea-sm" readonly rows="2"></textarea>
+          <textarea id="syncExportPreview" class="sync-textarea sync-textarea-sm" readonly rows="2" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false"></textarea>
         </div>
       </div>
 
       <div class="sync-section">
         <div class="sync-section-title" data-i18n="syncImportTitle">2. Import onto this device</div>
-        <textarea id="syncImportInput" class="sync-textarea" rows="3" data-i18n-placeholder="syncImportPlaceholder" placeholder="Paste Sync Code (XJ1:...) or JSON here..."></textarea>
+        <textarea id="syncImportInput" class="sync-textarea" rows="3" autocapitalize="none" autocorrect="off" autocomplete="off" spellcheck="false" data-i18n-placeholder="syncImportPlaceholder" placeholder="Paste Sync Code (XJ1:...) or JSON here..."></textarea>
         <div class="sync-import-controls">
           <button type="button" class="btn-secondary" id="syncUploadJsonBtn" data-i18n="syncUploadJson">📂 Load .json file</button>
           <input type="file" id="syncFileInput" accept=".json,application/json,text/plain" hidden />
