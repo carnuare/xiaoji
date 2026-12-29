@@ -107,7 +107,7 @@ const VOCAB_HSK1 = {
   "课": ["kè", "class / lesson", "clase / lección"],
   "可以": ["kěyǐ", "can / may / not bad", "poder / estar bien"],
   "口": ["kǒu", "entrance / opening / mouth", "entrada / boca"],
-  "块": ["kuài", "yuan (RMB) / piece", "yuan (RMB) / trozo"],
+  "块": ["kuài", "money (yuan classifier) / piece", "dinero (clasificador yuan) / trozo"],
   "来": ["lái", "to come", "venir"],
   "老师": ["lǎoshī", "teacher", "profesor / profesora"],
   "了": ["le", "(completed action / change of state)", "(acción completada / cambio de estado)"],

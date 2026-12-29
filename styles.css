@@ -1427,8 +1427,34 @@ body.show-ruby .reply-text { line-height: 2.25; }
   font-size: 15px;
 }
 .quiz-subtle-action {
-  text-align: center;
-  margin-top: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 8px;
+}
+.quiz-subtle-sep {
+  color: var(--text-muted);
+  opacity: 0.45;
+  font-size: 12px;
+  user-select: none;
+}
+.quiz-feedback-status {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.quiz-feedback-note {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+.quiz-feedback-detail {
+  margin-top: 3px;
+  font-size: 13.5px;
+  color: var(--text);
+  font-weight: 600;
 }
 .btn-ghost-link {
   border: none;

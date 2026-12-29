@@ -1714,9 +1714,19 @@
   function requeueMissedWord(word) {
     if (!word) return;
     quizState.retriedKeys.add(word);
-    // Insert 2–3 cards later so it comes back soon for reinforcement
-    const insertAt = Math.min(quizState.queue.length, 2);
+    // Avoid stacking duplicates and space missed words well apart (8–12 cards later)
+    if (quizState.queue.includes(word)) return;
+    const offset = 8 + Math.floor(Math.random() * 5);
+    const insertAt = Math.min(quizState.queue.length, offset);
     quizState.queue.splice(insertAt, 0, word);
+  }
+
+  function skipQuizQuestion() {
+    if (quizState.answered) return;
+    if (quizState.roundTotal > 0) {
+      quizState.roundDone += 1;
+    }
+    nextQuizQuestion();
   }
 
   function nextQuizQuestion() {
@@ -1821,13 +1831,13 @@
     }
   }
 
-  function renderQuizWordActionsHtml(word) {
+  function renderQuizWordActionsHtml(word, includeSpeak) {
     if (!word || !LEXICON[word]) return "";
     const isSaved = state.savedWords.includes(word);
     const isLearned = state.learnedWords.includes(word);
     return `
       <div class="quiz-feedback-actions">
-        <button type="button" class="mini-btn" data-speak="${escapeHtml(word)}">${escapeHtml(t("popSpeak"))}</button>
+        ${includeSpeak ? `<button type="button" class="mini-btn" data-speak="${escapeHtml(word)}">${escapeHtml(t("popSpeak"))}</button>` : ""}
         <button type="button" class="mini-btn ${isLearned ? "learned" : ""}" id="quizMarkLearnedBtn">${escapeHtml(isLearned ? t("wordGotItDone") : t("wordGotIt"))}</button>
         <button type="button" class="mini-btn ${isSaved ? "active" : ""}" id="quizMarkSavedBtn">${escapeHtml(isSaved ? t("popSaved") : t("popSave"))}</button>
       </div>`;
@@ -1858,12 +1868,17 @@
     }
   }
 
+  function formatQuizMetaRight() {
+    return quizState.roundTotal > 0
+      ? `${t("quizRoundProgress", Math.min(quizState.roundDone + 1, quizState.roundTotal), quizState.roundTotal)} · ${t("quizScore")}: ${quizState.score}/${quizState.total}`
+      : `${t("quizScore")}: ${quizState.score} / ${quizState.total}`;
+  }
+
   function finalizeQuizResult(q, isCorrect, extraLine) {
     quizState.answered = true;
     quizState.total += 1;
     if (isCorrect) quizState.score += 1;
 
-    let requeued = false;
     if (q.word) {
       recordWordAttempt(q.word, isCorrect);
       const wasRetry = quizState.retriedKeys.has(q.word);
@@ -1874,22 +1889,51 @@
         }
       } else {
         requeueMissedWord(q.word);
-        requeued = true;
       }
     }
 
+    // Update top-right score & progress bar immediately
+    const metaRightEl = document.getElementById("quizMetaRight");
+    if (metaRightEl) metaRightEl.textContent = formatQuizMetaRight();
+    const barFillEl = document.querySelector(".quiz-round-bar-fill");
+    if (barFillEl && quizState.roundTotal > 0) {
+      barFillEl.style.width = `${Math.round((quizState.roundDone / quizState.roundTotal) * 100)}%`;
+    }
+
+    // Hide subtle skip/reveal links once answered to keep the card clean
+    const subtleRow = document.getElementById("quizSubtleRow");
+    if (subtleRow) subtleRow.hidden = true;
+
+    // In Write mode, auto-reveal the Pinyin badge up top next to Listen
+    if (q.mode === "write") {
+      const pyBtn = document.getElementById("quizWritePinyinBtn");
+      const pyBadge = document.getElementById("quizWritePinyinBadge");
+      if (pyBtn) pyBtn.hidden = true;
+      if (pyBadge) pyBadge.hidden = false;
+    }
+
     speakChinese(q.speakText);
+
+    // Keep feedback concise without repeating info already visible on the card
+    let detailLine = "";
+    if (q.mode === "pinyin") detailLine = `${q.pinyin} — ${q.meaning}`;
+    else if (q.mode === "translate") detailLine = `${q.word} (${q.pinyin})`;
+    else if (q.mode === "vocab") detailLine = q.pinyin || (LEXICON[q.word] ? LEXICON[q.word][0] : "");
+    else if (q.mode !== "write") detailLine = q.explain || "";
+
+    const includeSpeak = q.mode !== "write" && q.mode !== "pinyin";
 
     const area = document.getElementById("quizFeedbackArea");
     if (!area) return;
     area.innerHTML = `
       <div class="quiz-feedback">
         <div>
-          <strong>${escapeHtml(isCorrect ? t("quizCorrect") : t("quizWrong"))}</strong>
-          <div style="margin-top:4px;font-size:13.5px;color:var(--text);">${escapeHtml(q.explain)}</div>
-          ${extraLine ? `<div style="margin-top:3px;font-size:12px;color:var(--text-muted);">${escapeHtml(extraLine)}</div>` : ""}
-          ${requeued ? `<div style="margin-top:3px;font-size:12px;color:var(--primary);font-weight:600;">${escapeHtml(t("quizRequeuedNote"))}</div>` : ""}
-          ${renderQuizWordActionsHtml(q.word)}
+          <div class="quiz-feedback-status">
+            <strong>${escapeHtml(isCorrect ? t("quizCorrect") : t("quizWrong"))}</strong>
+            ${extraLine ? `<span class="quiz-feedback-note">${escapeHtml(extraLine)}</span>` : ""}
+          </div>
+          ${detailLine ? `<div class="quiz-feedback-detail">${escapeHtml(detailLine)}</div>` : ""}
+          ${renderQuizWordActionsHtml(q.word, includeSpeak)}
         </div>
         <button class="btn-primary" id="quizNextBtn">${escapeHtml(t("quizNext"))}</button>
       </div>`;
@@ -1937,9 +1981,20 @@
         quizState.activeWriter = writer;
 
         const runQuiz = () => {
+          let missesOnStroke = 0;
           writer.quiz({
-            onMistake: () => {
-              q.mistakesTotal += 1;
+            onMistake: (strokeData) => {
+              missesOnStroke =
+                strokeData && typeof strokeData.mistakesOnStroke === "number"
+                  ? strokeData.mistakesOnStroke
+                  : missesOnStroke + 1;
+              // HanziWriter shows a hint starting on the 2nd miss of a stroke (showHintAfterMisses: 2)
+              if (missesOnStroke >= 2) {
+                q.mistakesTotal += 1;
+              }
+            },
+            onCorrectStroke: () => {
+              missesOnStroke = 0;
             },
             onComplete: () => {
               if (q.charIdx + 1 < q.chars.length) {
@@ -2127,10 +2182,7 @@
       quizState.roundTotal > 0
         ? `<div class="quiz-round-bar"><div class="quiz-round-bar-fill" style="width:${Math.round((quizState.roundDone / quizState.roundTotal) * 100)}%"></div></div>`
         : "";
-    const metaRight =
-      quizState.roundTotal > 0
-        ? `${escapeHtml(t("quizRoundProgress", Math.min(quizState.roundDone + 1, quizState.roundTotal), quizState.roundTotal))} · ${escapeHtml(t("quizScore"))}: ${quizState.score}/${quizState.total}`
-        : `${escapeHtml(t("quizScore"))}: ${quizState.score} / ${quizState.total}`;
+    const metaRight = escapeHtml(formatQuizMetaRight());
 
     const helpBtnHtml = `<button type="button" class="quiz-help-btn ${quizState.showHelp ? "active" : ""}" id="quizHelpToggleBtn" title="${escapeHtml(t("quizHelpTitle"))}" aria-label="${escapeHtml(t("quizHelpTitle"))}">?</button>`;
     const instructionsHtml = `<div class="quiz-instructions-box" id="quizInstructionsBox" ${quizState.showHelp ? "" : "hidden"}>${escapeHtml(q.sub)}</div>`;
@@ -2144,7 +2196,7 @@
         <div class="quiz-card">
           <div class="quiz-meta">
             <span class="quiz-meta-left">${levelBadgeHtml(q.level)} ${helpBtnHtml}</span>
-            <span>${metaRight}</span>
+            <span id="quizMetaRight">${metaRight}</span>
           </div>
           ${roundBarHtml}
           ${instructionsHtml}
@@ -2157,8 +2209,10 @@
             <div class="quiz-live-preview" id="quizLivePreview"></div>
             <div class="quiz-nudge-banner" id="quizNudgeBanner" hidden></div>
             <button type="submit" class="btn-primary quiz-submit-btn" id="quizCheckBtn">${escapeHtml(t("quizCheck"))}</button>
-            <div class="quiz-subtle-action">
+            <div class="quiz-subtle-action" id="quizSubtleRow">
               <button type="button" class="btn-ghost-link" id="quizRevealBtn">${escapeHtml(t("quizRevealSubtle"))}</button>
+              <span class="quiz-subtle-sep">·</span>
+              <button type="button" class="btn-ghost-link" id="quizSkipBtn">${escapeHtml(t("quizSkipWord"))}</button>
             </div>
           </form>
           <div id="quizFeedbackArea"></div>
@@ -2173,6 +2227,8 @@
       const nudgeEl = document.getElementById("quizNudgeBanner");
       const checkBtn = document.getElementById("quizCheckBtn");
       const revealBtn = document.getElementById("quizRevealBtn");
+      const skipWordBtn = document.getElementById("quizSkipBtn");
+      if (skipWordBtn) skipWordBtn.addEventListener("click", skipQuizQuestion);
 
       input.focus();
       input.addEventListener("input", () => {
@@ -2237,7 +2293,7 @@
         <div class="quiz-card">
           <div class="quiz-meta">
             <span class="quiz-meta-left">${levelBadgeHtml(q.level)} ${helpBtnHtml}</span>
-            <span>${metaRight}</span>
+            <span id="quizMetaRight">${metaRight}</span>
           </div>
           ${roundBarHtml}
           <div class="quiz-instructions-box" id="quizInstructionsBox" ${quizState.showHelp ? "" : "hidden"}><span id="writeSubText">${escapeHtml(q.sub)}</span></div>
@@ -2259,8 +2315,10 @@
               <button type="button" class="tool-chip" id="writeAnimateBtn">${escapeHtml(t("quizWriteAnimate"))}</button>
               <button type="button" class="tool-chip" id="writeResetBtn">${escapeHtml(t("quizWriteReset"))}</button>
             </div>
-            <div class="quiz-subtle-action">
-              <button type="button" class="btn-ghost-link" id="writeSkipBtn">${escapeHtml(t("quizSkipSubtle"))}</button>
+            <div class="quiz-subtle-action" id="quizSubtleRow">
+              <button type="button" class="btn-ghost-link" id="writeRevealCharBtn">${escapeHtml(t("quizSkipSubtle"))}</button>
+              <span class="quiz-subtle-sep">·</span>
+              <button type="button" class="btn-ghost-link" id="quizSkipBtn">${escapeHtml(t("quizSkipWord"))}</button>
             </div>
           </div>
           <div id="quizFeedbackArea"></div>
@@ -2278,9 +2336,9 @@
         });
       }
 
-      const skipBtn = document.getElementById("writeSkipBtn");
-      if (skipBtn) {
-        skipBtn.addEventListener("click", () => {
+      const revealCharBtn = document.getElementById("writeRevealCharBtn");
+      if (revealCharBtn) {
+        revealCharBtn.addEventListener("click", () => {
           if (quizState.answered) return;
           document.querySelectorAll(".write-char-pill").forEach((pill, i) => {
             pill.classList.remove("current");
@@ -2291,6 +2349,8 @@
           finalizeQuizResult(q, false);
         });
       }
+      const skipWordBtn = document.getElementById("quizSkipBtn");
+      if (skipWordBtn) skipWordBtn.addEventListener("click", skipQuizQuestion);
 
       mountWriteCharacter(q);
       return;
@@ -2302,7 +2362,7 @@
       <div class="quiz-card">
         <div class="quiz-meta">
           <span class="quiz-meta-left">${levelBadgeHtml(q.level)} ${helpBtnHtml}</span>
-          <span>${metaRight}</span>
+          <span id="quizMetaRight">${metaRight}</span>
         </div>
         ${roundBarHtml}
         ${instructionsHtml}
@@ -2323,10 +2383,15 @@
             )
             .join("")}
         </div>
+        <div class="quiz-subtle-action" id="quizSubtleRow">
+          <button type="button" class="btn-ghost-link" id="quizSkipBtn">${escapeHtml(t("quizSkipWord"))}</button>
+        </div>
         <div id="quizFeedbackArea"></div>
       </div>`;
 
     bindPlayTopbarAndHelp();
+    const skipWordBtn = document.getElementById("quizSkipBtn");
+    if (skipWordBtn) skipWordBtn.addEventListener("click", skipQuizQuestion);
     const listenBtn = document.getElementById("quizListenBtn");
     if (listenBtn) {
       listenBtn.addEventListener("click", () => speakChinese(q.speakText, listenBtn));
